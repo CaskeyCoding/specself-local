@@ -1,0 +1,27 @@
+# Exact public source inputs. The release checker stages only these files.
+include pyproject.toml
+include MANIFEST.in
+include README.md
+include LICENSE
+include NOTICE
+include server/__init__.py
+include server/__main__.py
+include server/cli.py
+include server/confined.py
+include server/corpus.py
+include server/snapshot.py
+include server/tools_corpus.py
+include server/mcp_server.py
+include server/stdio_server.py
+include server/_vendor/__init__.py
+include server/_vendor/kit_validate.py
+include server/_vendor/provenance.json
+include server/_vendor/LICENSE
+include server/_vendor/templates/principle.md
+include server/_vendor/templates/vision.md
+include server/_vendor/templates/journal-entry.md
+prune tests
+prune fixtures
+prune docs
+prune scripts
+global-exclude *.pyc *.pyo

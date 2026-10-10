@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools==83.0.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "specself-local"
+version = "0.2.0"
+description = "Local, read-only MCP server and CLI for a SpecSelf corpus over explicitly selected Markdown files."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE", "NOTICE"]
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["build==1.5.1", "pytest==9.1.1"]
+
+[project.scripts]
+specself = "specself.cli:main"
+
+[tool.setuptools]
+package-dir = {"specself" = "server"}
+packages = ["specself", "specself._vendor"]
+include-package-data = false
+cmdclass = {build_py = "server.PublicBuild"}
+
+# Explicit data allowlist: canonical validator provenance, its license, and the
+# pinned starter templates. Fixtures, docs, and history are never packaged.
+[tool.setuptools.package-data]
+"specself._vendor" = ["provenance.json", "LICENSE", "templates/principle.md", "templates/vision.md", "templates/journal-entry.md"]
