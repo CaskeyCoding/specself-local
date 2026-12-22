@@ -8,22 +8,28 @@ import json
 import ntpath
 import os
 from pathlib import Path
+import stat
 import sys
 
 try:
     from . import confined
-    from .corpus import CorpusReader, ExposurePolicy
+    from .corpus import CorpusError, CorpusReader, ExposurePolicy, load_policy_file
     from ._vendor.kit_validate import DOMAIN_ENUM
 except ImportError:  # Support the old script entry point with explicit arguments.
     import confined
-    from corpus import CorpusReader, ExposurePolicy
+    from corpus import CorpusError, CorpusReader, ExposurePolicy, load_policy_file
     from _vendor.kit_validate import DOMAIN_ENUM
 
 TEMPLATES = ("principle.md", "vision.md", "journal-entry.md")
+_STARTER_EXTRA_DIRS = ("goals", "areas", "projects", "habits")
 
 
 class InitError(ValueError):
     """Content-free initialization failure."""
+
+    def __init__(self, message: str = "initialization refused or failed safely.", *, hint: str | None = None):
+        super().__init__(message)
+        self.hint = hint
 
 
 class _WindowsInit(confined._Windows):
@@ -129,6 +135,85 @@ class _WindowsInit(confined._Windows):
                 self._close_created(handle)
 
 
+class _PosixInit(confined._Posix):
+    """Confined POSIX creation anchored on O_NOFOLLOW directory descriptors.
+
+    Every directory and template file is created relative to a verified parent
+    dir_fd (mkdirat / openat with O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC).
+    Rollback verifies that each descriptor and its directory entry still share
+    the exact created inode identity before unlinking/removing via dir_fd;
+    nonempty directories and foreign entries are never overwritten or removed.
+    """
+
+    def __init__(self, handles):
+        super().__init__(handles)
+        if (os.mkdir not in os.supports_dir_fd
+                or os.unlink not in os.supports_dir_fd
+                or os.rmdir not in os.supports_dir_fd
+                or os.listdir not in os.supports_fd):
+            raise InitError("POSIX directory-descriptor operations are unavailable.")
+        self.created = []
+
+    def create_dir(self, parent_fd, name):
+        self.check_dirs()
+        os.mkdir(name, 0o755, dir_fd=parent_fd)
+        fd = self._dir(parent_fd, name)
+        identity = self._identity(os.fstat(fd))
+        self.created.append((parent_fd, name, fd, True, identity))
+        return fd
+
+    def open_existing_dir(self, parent_fd, name):
+        self.check_dirs()
+        return self._dir(parent_fd, name)
+
+    def create_file(self, parent_fd, name):
+        self.check_dirs()
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC
+        fd = self._hold(os.open(name, flags, 0o644, dir_fd=parent_fd))
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            raise InitError()
+        identity = self._identity(info)
+        named = os.stat(name, dir_fd=parent_fd, follow_symlinks=False)
+        if self._identity(named) != identity or named.st_nlink != 1:
+            raise InitError()
+        self.created.append((parent_fd, name, fd, False, identity))
+        return fd, identity
+
+    def write(self, fd, data):
+        view = memoryview(data)
+        offset = 0
+        while offset < len(data):
+            written = os.write(fd, view[offset:offset + 65536])
+            if written <= 0:
+                raise InitError()
+            offset += written
+
+    def verify_file(self, parent_fd, name, fd, identity, expected_size):
+        info = os.fstat(fd)
+        named = os.stat(name, dir_fd=parent_fd, follow_symlinks=False)
+        if (self._identity(info) != identity or self._identity(named) != identity
+                or info.st_nlink != 1 or named.st_nlink != 1 or info.st_size != expected_size):
+            raise InitError()
+
+    def rollback(self):
+        for parent_fd, name, fd, is_dir, identity in reversed(self.created):
+            try:
+                if (self._identity(os.fstat(fd)) == identity
+                        and self._identity(os.stat(name, dir_fd=parent_fd, follow_symlinks=False)) == identity):
+                    if is_dir:
+                        os.rmdir(name, dir_fd=parent_fd)
+                    else:
+                        os.unlink(name, dir_fd=parent_fd)
+            except OSError:
+                pass
+
+
+def _bad_component(part):
+    return (part == ".." or part.endswith((".", " "))
+            or ":" in part or part.split(".")[0].lower() in confined._RESERVED)
+
+
 def _init_root(root):
     if not isinstance(root, str) or not root or "\x00" in root or len(root) > 30000:
         raise InitError()
@@ -137,8 +222,7 @@ def _init_root(root):
     if root.startswith("\\\\") or (drive and not tail.startswith("\\")):
         raise InitError()
     for part in tail.split("\\"):
-        if part and part != "." and (part == ".." or part.endswith((".", " "))
-                     or ":" in part or part.split(".")[0].lower() in confined._RESERVED):
+        if part and part != "." and _bad_component(part):
             raise InitError()
     absolute = ntpath.abspath(root)
     parent, name = ntpath.split(absolute.rstrip("\\"))
@@ -147,17 +231,29 @@ def _init_root(root):
     return parent, ntpath.join(parent, name)
 
 
-def init_corpus(root):
-    # Creation on other platforms is deliberately denied until its write/rollback
-    # confinement is verified there. The read-only reader has a POSIX backend.
-    if confined._platform() != "windows":
+def _init_root_posix(root):
+    if not isinstance(root, str) or not root or "\x00" in root or len(root) > 4096:
         raise InitError()
+    if root.startswith("//"):
+        raise InitError()
+    for part in root.split("/"):
+        if part and part != "." and _bad_component(part):
+            raise InitError()
+    absolute = os.path.abspath(root)
+    parent, name = os.path.split(absolute.rstrip("/"))
+    if not parent or not name or _bad_component(name):
+        raise InitError()
+    return parent, name
+
+
+def _init_windows(root, templates, layout):
     parent, root = _init_root(root)
-    templates = confined.read_selected(
-        Path(__file__).parent / "_vendor" / "templates", list(TEMPLATES))
     with ExitStack() as handles:
         creator = _WindowsInit(handles)
-        creator.prepare(parent)
+        try:
+            creator.prepare(parent)
+        except confined.ConfinedError as exc:
+            raise InitError(str(exc), hint=exc.hint) from None
         root = ntpath.join(creator.root, ntpath.basename(root))
         try:
             try:
@@ -165,18 +261,31 @@ def init_corpus(root):
             except FileExistsError:
                 _, root = creator._open_root_dir(root)
             if os.listdir(root):
-                raise InitError()
-            expected = {root: {"principles", "journal", "templates"}}
-            principles = ntpath.join(root, "principles")
+                raise InitError("destination directory must be absent or empty.")
+            expected = {}
+            if layout == "starter":
+                expected[root] = {"your-life", "templates"}
+                corpus_dir = ntpath.join(root, "your-life")
+                creator.create_entry(corpus_dir, True)
+                expected[corpus_dir] = {"principles", "journal", *_STARTER_EXTRA_DIRS}
+            else:
+                expected[root] = {"principles", "journal", "templates"}
+                corpus_dir = root
+            principles = ntpath.join(corpus_dir, "principles")
             creator.create_entry(principles, True)
             expected[principles] = set(DOMAIN_ENUM)
             for domain in sorted(DOMAIN_ENUM):
                 path = ntpath.join(principles, domain)
                 creator.create_entry(path, True)
                 expected[path] = set()
-            journal = ntpath.join(root, "journal")
+            journal = ntpath.join(corpus_dir, "journal")
             creator.create_entry(journal, True)
             expected[journal] = set()
+            if layout == "starter":
+                for extra in _STARTER_EXTRA_DIRS:
+                    path = ntpath.join(corpus_dir, extra)
+                    creator.create_entry(path, True)
+                    expected[path] = set()
             template_dir = ntpath.join(root, "templates")
             creator.create_entry(template_dir, True)
             expected[template_dir] = set(TEMPLATES)
@@ -188,54 +297,176 @@ def init_corpus(root):
             creator.check_dirs()
             if any(set(os.listdir(path)) != names for path, names in expected.items()):
                 raise InitError()
+        except InitError:
+            creator.rollback()
+            raise
+        except confined.ConfinedError as exc:
+            creator.rollback()
+            raise InitError(str(exc), hint=exc.hint) from None
         except Exception:
             creator.rollback()
             raise InitError() from None
 
 
+def _init_posix(root, templates, layout):
+    parent, name = _init_root_posix(root)
+    with ExitStack() as handles:
+        creator = _PosixInit(handles)
+        try:
+            creator.prepare(parent)
+        except confined.ConfinedError as exc:
+            raise InitError(str(exc), hint=exc.hint) from None
+        parent_fd = creator.dirs[()]
+        try:
+            try:
+                root_fd = creator.create_dir(parent_fd, name)
+            except FileExistsError:
+                root_fd = creator.open_existing_dir(parent_fd, name)
+            if os.listdir(root_fd):
+                raise InitError("destination directory must be absent or empty.")
+            expected = {}
+            if layout == "starter":
+                expected[root_fd] = {"your-life", "templates"}
+                corpus_fd = creator.create_dir(root_fd, "your-life")
+                expected[corpus_fd] = {"principles", "journal", *_STARTER_EXTRA_DIRS}
+            else:
+                expected[root_fd] = {"principles", "journal", "templates"}
+                corpus_fd = root_fd
+            principles_fd = creator.create_dir(corpus_fd, "principles")
+            expected[principles_fd] = set(DOMAIN_ENUM)
+            for domain in sorted(DOMAIN_ENUM):
+                domain_fd = creator.create_dir(principles_fd, domain)
+                expected[domain_fd] = set()
+            journal_fd = creator.create_dir(corpus_fd, "journal")
+            expected[journal_fd] = set()
+            if layout == "starter":
+                for extra in _STARTER_EXTRA_DIRS:
+                    extra_fd = creator.create_dir(corpus_fd, extra)
+                    expected[extra_fd] = set()
+            template_fd = creator.create_dir(root_fd, "templates")
+            expected[template_fd] = set(TEMPLATES)
+            for tname in TEMPLATES:
+                file_fd, identity = creator.create_file(template_fd, tname)
+                creator.write(file_fd, templates[tname])
+                creator.verify_file(template_fd, tname, file_fd, identity, len(templates[tname]))
+            creator.check_dirs()
+            if any(set(os.listdir(fd)) != names for fd, names in expected.items()):
+                raise InitError()
+        except InitError:
+            creator.rollback()
+            raise
+        except confined.ConfinedError as exc:
+            creator.rollback()
+            raise InitError(str(exc), hint=exc.hint) from None
+        except Exception:
+            creator.rollback()
+            raise InitError() from None
+
+
+def init_corpus(root, *, layout="flat"):
+    if layout not in ("flat", "starter"):
+        raise InitError("layout must be flat or starter.")
+    backend = confined._platform()
+    if backend not in ("windows", "posix"):
+        raise InitError("unsupported platform for confined initialization.")
+    templates_root = Path(__file__).resolve().parent / "_vendor" / "templates"
+    try:
+        templates = confined.read_selected(templates_root, list(TEMPLATES))
+    except confined.ConfinedError as exc:
+        raise InitError(str(exc), hint=exc.hint) from None
+    if backend == "windows":
+        _init_windows(root, templates, layout)
+    else:
+        _init_posix(root, templates, layout)
+
+
 class _Parser(argparse.ArgumentParser):
     def error(self, message):
         # argparse's default error can echo arbitrary caller-supplied paths.
-        self.exit(2, "specself: invalid arguments. Use init ROOT, doctor ROOT --allow RELPATH, "
-                  "or mcp ROOT [--allow RELPATH]. Ambient/cloud sources are unsupported.\n")
+        self.exit(2, "specself: invalid arguments. Use init ROOT [--layout flat|starter], "
+                  "doctor ROOT [--policy-file FILE | --allow RELPATH], "
+                  "or mcp ROOT [--policy-file FILE | --allow RELPATH]. "
+                  "Ambient/cloud sources are unsupported.\n")
 
 
 def _parser():
     parser = _Parser(prog="specself", description="Explicitly selected local Markdown; no cloud or ambient defaults.")
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("init", help="Create empty structure and unchanged templates (Windows x64, local NTFS).").add_argument("root")
+    init_cmd = commands.add_parser("init", help="Create empty structure and unchanged templates.")
+    init_cmd.add_argument("root")
+    init_cmd.add_argument("--layout", choices=("flat", "starter"), default="flat")
     for command in ("doctor", "mcp"):
         child = commands.add_parser(command)
         child.add_argument("root")
         child.add_argument("--allow", action="append", default=[], metavar="RELPATH")
+        child.add_argument("--policy-file", metavar="PATH")
         child.add_argument("--journal-since", metavar="YYYY-MM-DD")
+        child.add_argument("--journal-days", type=int, metavar="DAYS")
+        child.add_argument("--layout", choices=("auto", "flat", "starter"), default=None)
     return parser
 
 
-def _invalid_snapshot():
-    return {"scope": "selected-files", "valid": False, "files_checked": 0,
-            "errors": ["Selected snapshot could not be validated safely."], "warnings": []}
+def _invalid_snapshot(message="Selected snapshot could not be validated safely.", hint=None):
+    return {
+        "scope": "selected-files",
+        "valid": False,
+        "files_checked": 0,
+        "errors": [message],
+        "warnings": [hint] if hint else [],
+    }
+
+
+def _resolve_options(args, parser):
+    if args.journal_since is not None and args.journal_days is not None:
+        parser.error("Cannot specify both --journal-since and --journal-days")
+    manifest = load_policy_file(args.policy_file) if args.policy_file else None
+    allow = (list(manifest.allow) if manifest else []) + list(args.allow)
+    layout = args.layout or (manifest.layout if manifest and manifest.layout else "auto")
+    if args.journal_since is not None:
+        journal_since, journal_days = args.journal_since, None
+    elif args.journal_days is not None:
+        journal_since, journal_days = None, args.journal_days
+    elif manifest is not None:
+        journal_since, journal_days = manifest.journal_since, manifest.journal_days
+    else:
+        journal_since, journal_days = None, None
+    return allow, journal_since, journal_days, layout
 
 
 def main(argv=None):
     parser = _parser()
     args = parser.parse_args(argv)
-    if args.command == "doctor" and not args.allow:
-        parser.error("Explicit selection required")
     if args.command == "init":
         try:
-            init_corpus(args.root)
+            init_corpus(args.root, layout=args.layout)
+        except InitError as exc:
+            print(f"specself: {exc}", file=sys.stderr)
+            if exc.hint:
+                print(f"specself: hint: {exc.hint}", file=sys.stderr)
+            return 1
         except Exception:
             print("specself: initialization refused or failed safely.", file=sys.stderr)
             return 1
         print(json.dumps({"created": True, "corpus_files": 0}))
         return 0
+    if args.command == "doctor" and not args.allow and not args.policy_file:
+        parser.error("Explicit selection required")
     try:
-        reader = CorpusReader(args.root, ExposurePolicy(args.allow, args.journal_since))
+        allow, journal_since, journal_days, layout = _resolve_options(args, parser)
+        if args.command == "doctor" and not allow:
+            parser.error("Explicit selection required")
+        policy = ExposurePolicy(allow, journal_since, journal_days=journal_days)
+        reader = CorpusReader(args.root, policy, layout=layout)
+        report = reader.validate_snapshot()
         if args.command == "doctor":
-            report = reader.validate_snapshot()
             print(json.dumps(report, ensure_ascii=True, allow_nan=False))
             return 0 if report["valid"] else 1
+        if not report["valid"]:
+            print("specself: selected snapshot failed validation:", file=sys.stderr)
+            for err in report["errors"]:
+                print(f"  - {err}", file=sys.stderr)
+            print("specself: run `specself doctor` for full JSON diagnostics.", file=sys.stderr)
+            return 1
         if __package__:
             from . import tools_corpus
             from .stdio_server import serve
@@ -247,6 +478,14 @@ def main(argv=None):
             return serve()
         finally:
             tools_corpus.set_reader(None)
+    except CorpusError as exc:
+        if args.command == "doctor":
+            print(json.dumps(_invalid_snapshot(str(exc), exc.hint), ensure_ascii=True, allow_nan=False))
+        else:
+            print(f"specself: {exc}", file=sys.stderr)
+            if exc.hint:
+                print(f"specself: hint: {exc.hint}", file=sys.stderr)
+        return 1
     except Exception:
         if args.command == "doctor":
             print(json.dumps(_invalid_snapshot()))

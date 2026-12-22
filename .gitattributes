@@ -1,0 +1,4 @@
+# Preserve pinned upstream bytes on Windows checkouts.
+server/_vendor/** -text
+LICENSE -text
+NOTICE text eol=lf

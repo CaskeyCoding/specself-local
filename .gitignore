@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.env
+.env.*
+
+# Build / packaging
+dist/
+build/
+*.egg-info/
+
+# Tool caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.superpowers/
+
+# Local corpus scratch must never enter release artifacts.
+/corpus-export/
+context-bundle.md

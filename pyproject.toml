@@ -1,10 +1,10 @@
 [build-system]
-requires = ["setuptools==83.0.0"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "specself-local"
-version = "0.2.0"
+version = "0.3.0"
 description = "Local, read-only MCP server and CLI for a SpecSelf corpus over explicitly selected Markdown files."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -12,8 +12,13 @@ license = "MIT"
 license-files = ["LICENSE", "NOTICE"]
 dependencies = []
 
+[project.urls]
+Homepage = "https://specself.ai"
+Starter = "https://github.com/CaskeyCoding/specself-starter"
+Repository = "https://github.com/CaskeyCoding/specself-local"
+
 [project.optional-dependencies]
-dev = ["build==1.5.1", "pytest==9.1.1"]
+dev = ["build>=1.0", "pytest>=8.0"]
 
 [project.scripts]
 specself = "specself.cli:main"
@@ -25,6 +30,6 @@ include-package-data = false
 cmdclass = {build_py = "server.PublicBuild"}
 
 # Explicit data allowlist: canonical validator provenance, its license, and the
-# pinned starter templates. Fixtures, docs, and history are never packaged.
+# pinned starter templates. Fixtures, docs, and history are never packaged in wheels.
 [tool.setuptools.package-data]
 "specself._vendor" = ["provenance.json", "LICENSE", "templates/principle.md", "templates/vision.md", "templates/journal-entry.md"]
