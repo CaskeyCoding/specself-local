@@ -1,0 +1,79 @@
+name: Publish to PyPI
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and audit release artifacts
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install build and test tooling
+        run: python -m pip install --upgrade pip "setuptools>=77" "build>=1.0" "pytest>=8.0"
+
+      - name: Verify tag matches package version
+        shell: python
+        run: |
+          import os, tomllib
+          from pathlib import Path
+
+          version = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+          expected = f"v{version}"
+          actual = os.environ["GITHUB_REF_NAME"]
+          assert actual == expected, f"Tag {actual!r} does not match pyproject.toml version {expected!r}"
+
+      - name: Run pytest suite
+        run: python -m pytest -v
+
+      - name: Run release audit and build candidates
+        run: python scripts/release_check.py
+
+      - name: Stage PyPI upload artifacts
+        shell: bash
+        run: |
+          mkdir -p dist/pypi
+          cp dist/release-check/*.whl dist/release-check/*.tar.gz dist/pypi/
+
+      - name: Upload audited distributions
+        uses: actions/upload-artifact@v4
+        with:
+          name: pypi-dist
+          path: dist/pypi/*
+
+  publish:
+    name: Publish via PyPI Trusted Publishing
+    needs: [build]
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/specself-local
+    permissions:
+      id-token: write
+
+    steps:
+      - name: Download audited distributions
+        uses: actions/download-artifact@v4
+        with:
+          name: pypi-dist
+          path: dist/
+
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/

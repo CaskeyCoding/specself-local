@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.os }} / Python ${{ matrix.python-version }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        python-version: ["3.11", "3.12", "3.13"]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install build and test tooling
+        run: python -m pip install --upgrade pip "setuptools>=77" "build>=1.0" "pytest>=8.0"
+
+      - name: Run pytest suite
+        run: python -m pytest -v
+
+      - name: Run local reader smoke
+        shell: python
+        run: |
+          from pathlib import Path
+          import subprocess, sys
+
+          smoke = Path("server/test_local.py")
+          if smoke.is_file():
+              raise SystemExit(subprocess.run([sys.executable, str(smoke)]).returncode)
+          print("Skipping server/test_local.py (excluded from public mirror)")
+
+      - name: Run offline release check
+        run: python scripts/release_check.py

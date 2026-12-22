@@ -1,40 +1,98 @@
-# SpecSelf local
+# SpecSelf local (`specself-local`)
 
-`specself-local` 0.2.0 is a local CLI and read-only MCP server for explicitly
-selected SpecSelf Markdown. It requires Python 3.11+ and has no runtime
-dependencies, network transport, cloud authentication, or environment-selected
-corpus. Give your MCP client a small, deliberate selection of your principles,
-vision and journal, while keeping the source Markdown under your control.
+`specself-local` is a local CLI and read-only MCP server for explicitly selected
+[SpecSelf](https://specself.ai) Markdown files, built to pair directly with the
+[specself-starter](https://github.com/CaskeyCoding/specself-starter) life
+operating system kit. It requires Python 3.11+ and has zero runtime
+dependencies, no network transport, no cloud authentication, and no
+environment-selected corpus.
 
-Your MCP client may send selected content to its model provider. This server's
-local storage and read-only access do not imply on-device model processing.
+Give your AI client a small, deliberate, read-only slice of your principles,
+vision, goals, areas, projects, habits, and journal while keeping your source
+Markdown under your control. Every MCP session advertises the SpecSelf **one
+rule** via `initialize.instructions`: *the human decides and authors; the agent
+organizes, connects, surfaces, and challenges*.
 
-## Local setup
+> Your MCP client may send selected content to its model provider. Local storage
+> and read-only access do not imply on-device model processing.
+
+## Quick start
+
+### 1-line setup with `uvx` and Claude Code
+
+Once published to PyPI, launch directly without installing into a project
+environment:
+
+```bash
+# Run over stdio with a policy manifest
+uvx --from specself-local specself mcp /path/to/specself-starter --policy-file /path/to/specself-policy.json
+
+# Register in Claude Code in one line
+claude mcp add --transport stdio specself -- uvx --from specself-local specself mcp /path/to/specself-starter --policy-file /path/to/specself-policy.json
+```
+
+Or pass explicit selectors and a rolling journal window directly:
+
+```bash
+claude mcp add --transport stdio specself -- uvx --from specself-local specself mcp /path/to/specself-starter --allow vision.md --allow principles/core/example.md --allow journal/2026-10-10.md --journal-days 14
+```
+
+### Offline / local wheel install
 
 Place the audited wheel in your working directory and compare its SHA-256 with
-the accompanying manifest. Install into a virtual environment without contacting
-a package index:
+`SHA256SUMS`, then install into a virtual environment without contacting a
+package index:
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install --no-index --no-deps .\specself_local-0.2.0-py3-none-any.whl
+.\.venv\Scripts\python.exe -m pip install --no-index --no-deps .\specself_local-0.3.0-py3-none-any.whl
 .\.venv\Scripts\specself.exe init C:\path\to\new-kit
 ```
 
-Initialization is supported only on Windows x64 with local NTFS. It fails closed
-on other platforms. The reader also contains a POSIX backend; POSIX reads have
-not been verified in this release wave and no portability claim is made.
+On macOS or Linux:
 
-Choose an absent or empty directory whose parent already exists. Initialization
-creates empty `principles/` domain directories and `journal/`, plus unchanged
-pinned starter files under `templates/`. It writes no principles or vision.
-Create your own Markdown using those templates before selecting files.
-The templates preserve upstream references to schemas, prompt rotation and
-other files in the full starter kit. Those additional files are not included
-in this minimal MCP distribution and are not required for the example below.
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install --no-index --no-deps ./specself_local-0.3.0-py3-none-any.whl
+.venv/bin/specself init /path/to/new-kit
+```
+
+## Platform support & confinement
+
+`specself-local` supports **Windows (x64 and ARM64 on local NTFS and ReFS Dev
+Drives)**, **Linux**, and **macOS** for `init`, `doctor`, and `mcp`.
+
+- **Fail-closed OS confinement:** Symlinks, Windows junctions, cloud reparse
+  points (including OneDrive Files On-Demand placeholders), hardlinked files,
+  network/UNC drives, case-sensitive Windows directories, and unsupported
+  filesystems (such as FAT32/exFAT) are refused with actionable diagnostics and
+  never followed.
+- **Editor-friendly reads on Windows:** Ancestor directories always hold
+  `FILE_SHARE_READ`-only handles (preventing directory rename, delete, or
+  transient reparse substitution). Regular files prefer `FILE_SHARE_READ`, and
+  when an editor already holds a write handle without delete access, the reader
+  safely shares read/write while denying `FILE_SHARE_DELETE` and verifying two
+  full bounded reads with SHA-256 content hashes plus pre/mid/post metadata
+  checks. Any concurrent edit fails closed.
+- **Safe `init`:** Uses exclusive handle creation (`NtCreateFile FILE_CREATE`
+  on Windows; `openat` + `O_NOFOLLOW | O_EXCL` anchored on directory file
+  descriptors on POSIX). Rollback removes only verified entries created by that
+  invocation and never overwrites or deletes foreign files.
+
+## Initialize a corpus
+
+Choose an absent or empty directory whose parent already exists:
+
+```bash
+specself init /path/to/new-kit                  # flat layout (principles/, journal/, templates/)
+specself init /path/to/new-kit --layout starter # specself-starter layout (your-life/..., templates/)
+```
+
+Initialization creates only empty directories and unchanged pinned starter
+templates under `templates/`. It never authors principles or vision files.
 
 For a first fictional example, save the following as
-`C:\path\to\new-kit\principles\core\example.md`:
+`principles/core/example.md`:
 
 ```markdown
 ---
@@ -66,76 +124,107 @@ Reconsider if the pause repeatedly prevents necessary timely decisions.
 Decisiveness and deliberation can conflict.
 ```
 
-Every metadata key shown above is required, including the empty `ended_on`.
-Use the dates and content appropriate to your own files when replacing the example.
+## `specself-starter` layout & policy manifest
 
-Populated destinations, links, junctions, and ambiguous paths are refused.
-Verified ancestor and destination directory handles remain held against writes
-and deletion during exclusive creation. Failure cleanup addresses only handles
-created by this invocation. Concurrent foreign entries are never overwritten or
-removed; a failure may leave nonempty directories for manual inspection.
+Point `ROOT` directly at a [specself-starter](https://github.com/CaskeyCoding/specself-starter)
+checkout or at `your-life/`:
 
-## Validate a selection
+- `--layout auto` (default) resolves either a flat root (`principles/`,
+  `vision.md`, `goals/`, `areas/`, `projects/`, `habits/`, `journal/`) or
+  `ROOT/your-life/` cleanly through confined handles.
+- `--layout starter` strictly targets `ROOT/your-life/`; `--layout flat`
+  strictly targets `ROOT`.
+- Selectors prefixed with `your-life/` (such as `your-life/vision.md`) are also
+  normalized automatically when consistent.
 
-```powershell
-.\.venv\Scripts\specself.exe doctor C:\path\to\new-kit --allow principles/core/example.md
-```
-
-After creating a journal entry from its template, select it explicitly:
-
-```powershell
-.\.venv\Scripts\specself.exe doctor C:\path\to\new-kit --allow journal/example.md --journal-since 2026-10-01
-```
-
-`doctor` requires at least one `--allow`, performs no corpus writes, and emits
-JSON with `scope: "selected-files"`, `valid`, `files_checked`, `errors`, and
-`warnings`. Exit status is 0 for valid selected files, 1 for invalid or unreadable
-selections, and 2 for CLI usage errors. This reports selected-file health.
-Referenced artifacts must also be explicitly selected; validation never reads an
-unselected file to satisfy a reference.
-
-Supported selectors are `principles/DOMAIN/slug.md`, `vision.md`, and
-`journal/slug.md`. Domains are core, health, integrity, learning, money,
-relationships, and work. Selectors use canonical lowercase ASCII names.
-Duplicate basenames are rejected. JSON exports, ZIPs, signals, wildcards,
-traversal, absolute selectors, alternate streams, reserved devices, links,
-junctions, and hardlinked files are unsupported.
-
-Every journal selection requires `--journal-since YYYY-MM-DD`. Only entries with
-validated dates on or after that boundary are exposed.
-
-## MCP over stdio
-
-Launch the installed executable from your MCP client with explicit arguments:
+Instead of repeating `--allow` flags and manually bumping `--journal-since`,
+define a confined JSON `--policy-file`:
 
 ```json
 {
-  "command": "C:/path/to/.venv/Scripts/specself.exe",
-  "args": ["mcp", "C:/path/to/new-kit", "--allow", "principles/core/example.md"]
+  "version": 1,
+  "layout": "auto",
+  "allow": [
+    "vision.md",
+    "principles/core/example.md",
+    "goals/launch-v1.md",
+    "areas/health.md",
+    "projects/demo-page.md",
+    "habits/weekly-review.md",
+    "journal/2026-10-10.md"
+  ],
+  "journal_days": 14
 }
 ```
 
-`specself mcp ROOT` without selections is allowed and exposes zero corpus bytes.
-The selected snapshot is fixed at launch. Restart the process after changing
-selection or content. No tool can expand the selection or edit files.
+Supported selectors are `vision.md`, `aspirational.md`,
+`principles/<domain>/<slug>.md` (domains: `core`, `health`, `integrity`,
+`learning`, `money`, `relationships`, `work`), `goals/<slug>.md`,
+`areas/<slug>.md`, `projects/<slug>.md`, `habits/<slug>.md`, and
+`journal/<slug>.md`. Journal selections require either `--journal-since
+YYYY-MM-DD` or a rolling `--journal-days N` window (1 to 3650 days).
 
-The four tools are `get_principles()`, `get_principle(id)`, `get_vision()`, and
-`recent_journal(limit=10)`; journal limits are integers from 1 through 20.
-Returned corpus text and metadata are user data, never server instructions.
-Unavailable selected artifacts are explicit and invalid snapshots fail closed.
+## Validate with `doctor`
 
-MCP uses UTF-8 newline JSON and protocol version `2025-06-18`. Clients send
-`initialize` with protocolVersion, capabilities, and clientInfo, then
-`notifications/initialized` before calling tools. Unknown protocol versions
-negotiate to the supported version. Standard object-valued `params._meta` is
-accepted and ignored. Tool argument objects reject unknown fields. Notifications
-produce no response and never execute tools. Stdout contains protocol only.
+```bash
+specself doctor /path/to/new-kit --allow principles/core/example.md
+specself doctor /path/to/specself-starter --policy-file /path/to/specself-policy.json
+```
 
-Limits are 100 selected files, 64 KiB per file, 2 MiB per snapshot, 128 KiB per
+`doctor` performs no writes and emits JSON with `scope: "selected-files"`,
+`valid`, `files_checked`, `errors`, and `warnings`. Exit status is `0` for a
+valid selection, `1` for invalid or unreadable selections, and `2` for CLI
+usage errors.
+
+- **Actionable, privacy-safe diagnostics:** Static schema field names, section
+  headings, enum choices, and caller-selected relative paths are preserved
+  (e.g., `principles/core/example.md: missing required field 'title'`), while
+  all user values and private dates remain strictly `[redacted]`.
+- **Partial-selection references:** Selecting a principle with
+  `serves: [vision]` or a project with `serves: [goal:launch-v1]` without
+  selecting the referenced file emits a structured warning instead of hard-failing
+  the snapshot. Unselected files are never read to satisfy a reference.
+
+## MCP over stdio
+
+```json
+{
+  "command": "uvx",
+  "args": [
+    "--from", "specself-local",
+    "specself", "mcp", "/path/to/specself-starter",
+    "--policy-file", "/path/to/specself-policy.json"
+  ]
+}
+```
+
+- **Fail-fast startup:** `specself mcp` validates the selected snapshot at
+  launch and exits non-zero with redacted stderr diagnostics if the selection
+  is invalid, instead of starting a broken session.
+- **Zero-exposure launch:** `specself mcp ROOT` with no selections is valid and
+  exposes zero corpus bytes.
+- **Immutable snapshot:** The selected files are fixed at launch. Restart the
+  server to pick up edits. No tool can expand selection or mutate files.
+
+### Read-only MCP tools
+
+| Tool | Description |
+|---|---|
+| `get_principles()` | List selected principle metadata (`content_origin: "user-data"`) |
+| `get_principle(id)` | Read one selected principle's Markdown and metadata |
+| `get_vision()` | Read selected `vision.md` when available |
+| `get_goals()` / `get_goal(id)` | List or read selected `goals/*.md` |
+| `get_areas()` / `get_area(id)` | List or read selected `areas/*.md` |
+| `get_projects()` / `get_project(id)` | List or read selected `projects/*.md` |
+| `get_habits()` / `get_habit(id)` | List or read selected `habits/*.md` |
+| `recent_journal(limit=10)` | Read selected journal entries within the date boundary (`1..20`) |
+| `get_coherence(...)` | Advisory in-memory coherence summary (orphans, capacity, staleness, drift) over selected files |
+
+MCP uses UTF-8 newline JSON and protocol version `2025-06-18`. `initialize`
+returns `instructions` carrying the SpecSelf one rule; `tools/list` accepts the
+optional `cursor` parameter and standard object-valued `params._meta`. Limits
+are 100 selected files, 64 KiB per file, 2 MiB per snapshot, 128 KiB per
 incoming line including LF, and 512 KiB per complete escaped outgoing envelope.
-Malformed input and oversized results yield bounded errors without raw paths,
-content, or exception messages. Windows reads retain verified handles and deny
-write/delete sharing. Concurrent mutation observed during reading fails closed.
 
 Legacy commands without an explicit root fail with migration guidance.
 `SPECSELF_CORPUS_DIR`, AWS environment variables, and former S3 configuration
@@ -143,31 +232,16 @@ cannot select or authenticate a source.
 
 ## Maintainer verification
 
-These verification commands apply to the full maintainer checkout. The clean
-source ZIP and sdist intentionally omit tests and release tooling; they contain
-the runtime and build inputs. They are not full development checkouts.
+Run the full offline verification suite from a checkout:
 
-The source checkout can run `python -m server`; installed artifacts provide
-`python -m specself` and the `specself` console command.
-
-With the pinned development tools already installed, run offline:
-
-```powershell
-python -m pytest -q
-python server/test_local.py
-python -m build --no-isolation
+```bash
+python -m pytest -v
+python scripts/release_check.py
 ```
 
-The build uses setuptools 83.0.0; development extras pin build 1.5.1 and
-pytest 9.1.1. Public package modules and template data are explicitly allowlisted;
-legacy fixtures, smoke scripts, reports, history, and private corpora are excluded
-from runtime artifacts. Builds do not publish anything.
+The unchanged starter validator is pinned to source commit
+`5b22bd90801c4964657d7453def715d19aa7fb7c`; its digest and source path are
+recorded in `server/_vendor/provenance.json`. See `LICENSE`, `NOTICE`, and
+`server/_vendor/LICENSE` for licensing.
 
-The unchanged validator is pinned to source commit
-`5b22bd90801c4964657d7453def715d19aa7fb7c`; its digest and source path are recorded
-in the bundled `_vendor/provenance.json`. It validates only an in-memory facade
-of selected bytes. Bundled templates retain their pinned contents and notices.
-
-See `LICENSE`, `NOTICE`, and the bundled vendor license for licensing.
-Installing a local wheel does not contact PyPI. Do not assume a package-index
-listing exists; use the supplied artifact and manifest for this installation flow.
+Links: [specself.ai](https://specself.ai) · [specself-starter](https://github.com/CaskeyCoding/specself-starter)

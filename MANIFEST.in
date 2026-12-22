@@ -1,9 +1,11 @@
-# Exact public source inputs. The release checker stages only these files.
+# Exact public source and mirror inputs. The release checker stages only these files.
 include pyproject.toml
 include MANIFEST.in
 include README.md
 include LICENSE
 include NOTICE
+include .gitignore
+include .gitattributes
 include server/__init__.py
 include server/__main__.py
 include server/cli.py
@@ -20,8 +22,18 @@ include server/_vendor/LICENSE
 include server/_vendor/templates/principle.md
 include server/_vendor/templates/vision.md
 include server/_vendor/templates/journal-entry.md
-prune tests
+include docs/002-local-contract.md
+include docs/release.md
+include scripts/release_check.py
+include tests/test_cli.py
+include tests/test_confined.py
+include tests/test_distribution.py
+include tests/test_local_policy.py
+include tests/test_mcp_protocol.py
+include .github/workflows/ci.yml
+include .github/workflows/publish.yml
 prune fixtures
-prune docs
-prune scripts
+prune corpus-export
+exclude context-bundle.md
+exclude server/test_local.py
 global-exclude *.pyc *.pyo
