@@ -24,7 +24,7 @@ import zipfile
 import zlib
 
 NAME = "specself_local"
-VERSION = "0.3.0"
+VERSION = "0.3.1"
 PREFIX = f"{NAME}-{VERSION}"
 DIST_INFO = f"{PREFIX}.dist-info"
 SOURCE_COMMIT = "5b22bd90801c4964657d7453def715d19aa7fb7c"
@@ -47,10 +47,12 @@ PACKAGE_FILES = frozenset({
 })
 PUBLIC_MIRROR_EXTRAS = frozenset({
     ".gitignore", ".gitattributes",
+    "server.json",
     "docs/002-local-contract.md", "docs/release.md",
     "scripts/release_check.py",
     "tests/test_cli.py", "tests/test_confined.py", "tests/test_distribution.py",
     "tests/test_local_policy.py", "tests/test_mcp_protocol.py",
+    "tests/test_server_manifest.py",
     ".github/workflows/ci.yml", ".github/workflows/publish.yml",
 })
 SOURCE_FILES = PACKAGE_FILES | PUBLIC_MIRROR_EXTRAS | {
@@ -292,6 +294,24 @@ def stage_source(root, stage):
     require(project.get("name") == "specself-local" and project.get("version") == VERSION, "project identity mismatch")
     require(project.get("requires-python") == ">=3.11" and project.get("dependencies", []) == [] and not project.get("dynamic"), "runtime dependency or dynamic metadata forbidden")
     require(config.get("build-system", {}).get("build-backend") == "setuptools.build_meta" and not config.get("build-system", {}).get("backend-path"), "unexpected build backend")
+    try:
+        manifest = json.loads(files["server.json"].decode("utf-8"))
+    except ValueError:
+        raise ReleaseError("invalid server.json manifest") from None
+    require(
+        isinstance(manifest, dict)
+        and manifest.get("name") == "ai.specself/specself-local"
+        and manifest.get("version") == VERSION
+        and isinstance(manifest.get("description"), str)
+        and 1 <= len(manifest["description"]) <= 100
+        and isinstance(manifest.get("packages"), list)
+        and len(manifest["packages"]) >= 1
+        and manifest["packages"][0].get("registryType") == "pypi"
+        and manifest["packages"][0].get("identifier") == "specself-local"
+        and manifest["packages"][0].get("version") == VERSION,
+        "server.json manifest identity or version mismatch",
+    )
+    require("mcp-name: ai.specself/specself-local" in files["README.md"].decode("utf-8"), "README.md missing MCP registry mcp-name marker")
     write_files(stage, files)
     return files
 

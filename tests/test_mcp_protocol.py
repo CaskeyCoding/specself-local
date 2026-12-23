@@ -384,7 +384,7 @@ def test_two_file_selected_read_exposes_only_selected_file(tmp_path):
     assert result.returncode == 0 and not result.stderr
     responses = [json.loads(line) for line in result.stdout.splitlines()]
     assert [response["id"] for response in responses] == [1, 2, 3, 4, 5]
-    assert responses[0]["result"]["serverInfo"] == {"name": "specself-local", "version": "0.3.0"}
+    assert responses[0]["result"]["serverInfo"] == {"name": "specself-local", "version": "0.3.1"}
     listed = responses[1]["result"]["structuredContent"]["principles"]
     assert [item["id"] for item in listed] == ["fictional-alpha"]
     selected = responses[2]["result"]["structuredContent"]

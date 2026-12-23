@@ -4,6 +4,7 @@ include MANIFEST.in
 include README.md
 include LICENSE
 include NOTICE
+include server.json
 include .gitignore
 include .gitattributes
 include server/__init__.py
@@ -30,6 +31,7 @@ include tests/test_confined.py
 include tests/test_distribution.py
 include tests/test_local_policy.py
 include tests/test_mcp_protocol.py
+include tests/test_server_manifest.py
 include .github/workflows/ci.yml
 include .github/workflows/publish.yml
 prune fixtures

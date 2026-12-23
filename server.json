@@ -1,0 +1,66 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "ai.specself/specself-local",
+  "title": "SpecSelf Local",
+  "description": "Read-only local stdio MCP server for explicitly selected SpecSelf Markdown files.",
+  "version": "0.3.1",
+  "websiteUrl": "https://specself.ai/",
+  "repository": {
+    "url": "https://github.com/CaskeyCoding/specself-local",
+    "source": "github",
+    "id": "1413740426"
+  },
+  "icons": [
+    {
+      "src": "https://specself.ai/apple-touch-icon.png",
+      "mimeType": "image/png",
+      "sizes": [
+        "180x180"
+      ]
+    }
+  ],
+  "packages": [
+    {
+      "registryType": "pypi",
+      "registryBaseUrl": "https://pypi.org",
+      "identifier": "specself-local",
+      "version": "0.3.1",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp",
+          "description": "Start the read-only stdio MCP server."
+        },
+        {
+          "type": "positional",
+          "valueHint": "corpus_dir",
+          "description": "Path to your local SpecSelf corpus or specself-starter directory.",
+          "format": "filepath",
+          "isRequired": true,
+          "placeholder": "/path/to/specself-starter"
+        },
+        {
+          "type": "named",
+          "name": "--policy-file",
+          "description": "Path to a JSON policy manifest defining allowed selectors and journal window.",
+          "format": "filepath",
+          "isRequired": false,
+          "placeholder": "/path/to/specself-policy.json"
+        },
+        {
+          "type": "named",
+          "name": "--allow",
+          "description": "Explicit relative Markdown selector to expose (repeatable).",
+          "format": "string",
+          "isRequired": false,
+          "isRepeated": true,
+          "placeholder": "principles/core/example.md"
+        }
+      ]
+    }
+  ]
+}

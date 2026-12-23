@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 
-SERVER_INFO = {"name": "specself-local", "version": "0.3.0"}
+SERVER_INFO = {"name": "specself-local", "version": "0.3.1"}
 SERVER_INSTRUCTIONS = (
     "SpecSelf local is a read-only view of explicitly selected Markdown files from the "
     "user's life operating system. Follow the SpecSelf one rule: the human decides and "
