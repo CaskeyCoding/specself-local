@@ -251,12 +251,26 @@ def synthetic_source(tmp_path):
     files.update(vendor_files())
     files["LICENSE"] = files["server/_vendor/LICENSE"]
     files["NOTICE"] = b"Synthetic candidate notice\n" + files["LICENSE"]
+    files["README.md"] = b"# Synthetic SpecSelf local\n\n<!-- mcp-name: ai.specself/specself-local -->\n"
+    files["server.json"] = json.dumps({
+        "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+        "name": "ai.specself/specself-local",
+        "title": "SpecSelf Local",
+        "description": "Synthetic local stdio MCP server for SpecSelf.",
+        "version": "0.3.1",
+        "packages": [{
+            "registryType": "pypi",
+            "identifier": "specself-local",
+            "version": "0.3.1",
+            "transport": {"type": "stdio"},
+        }],
+    }).encode("utf-8")
     files["pyproject.toml"] = b'''[build-system]
 requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 [project]
 name = "specself-local"
-version = "0.3.0"
+version = "0.3.1"
 requires-python = ">=3.11"
 dependencies = []
 '''
@@ -403,7 +417,7 @@ def test_file_substitution_between_inspection_and_open_is_rejected(tmp_path, mon
 @pytest.mark.parametrize("requirement", ["Requires-Dist: requests\n", 'Requires-Dist: requests; extra == "dev"\n', "Requires-Dist: boto3; sys_platform == 'win32'\n"])
 def test_unapproved_distribution_dependencies_fail(requirement):
     guard = checker()
-    metadata = ("Metadata-Version: 2.4\nName: specself-local\nVersion: 0.3.0\nRequires-Python: >=3.11\nLicense-File: LICENSE\nLicense-File: NOTICE\n" + requirement + "\n").encode()
+    metadata = ("Metadata-Version: 2.4\nName: specself-local\nVersion: 0.3.1\nRequires-Python: >=3.11\nLicense-File: LICENSE\nLicense-File: NOTICE\n" + requirement + "\n").encode()
     with pytest.raises(guard.ReleaseError, match="runtime dependency"):
         guard.check_metadata(metadata)
 
@@ -435,17 +449,17 @@ include-package-data = false
     artifacts = tmp_path / "artifacts"
     guard.check_tooling()
     guard.run([sys.executable, "-I", "-m", "build", "--no-isolation", "--sdist", "--wheel", "--outdir", str(artifacts), str(stage)], tmp_path)
-    wheel = artifacts / "specself_local-0.3.0-py3-none-any.whl"
-    sdist = artifacts / "specself_local-0.3.0.tar.gz"
+    wheel = artifacts / "specself_local-0.3.1-py3-none-any.whl"
+    sdist = artifacts / "specself_local-0.3.1.tar.gz"
     wheel_files = guard.inspect_archive(wheel, guard.WHEEL_FILES)
     assert "specself/test_local.py" not in wheel_files
     guard.verify_wheel(wheel_files, source)
     damaged = dict(wheel_files)
-    record = "specself_local-0.3.0.dist-info/RECORD"
+    record = "specself_local-0.3.1.dist-info/RECORD"
     damaged[record] = damaged[record].replace(b"sha256=", b"sha256=invalid", 1)
     with pytest.raises(guard.ReleaseError, match="RECORD digest"):
         guard.verify_wheel(damaged, source)
-    archive_files = guard.inspect_archive(sdist, {"specself_local-0.3.0/" + p for p in guard.SDIST_FILES})
+    archive_files = guard.inspect_archive(sdist, {"specself_local-0.3.1/" + p for p in guard.SDIST_FILES})
     stripped = {name.split("/", 1)[1]: data for name, data in archive_files.items()}
     assert stripped["specself_local.egg-info/requires.txt"] == b"\n[dev]\nbuild>=1.0\npytest>=8.0\n"
     rebuild = tmp_path / "from-sdist"

@@ -1,5 +1,7 @@
 # SpecSelf local (`specself-local`)
 
+<!-- mcp-name: ai.specself/specself-local -->
+
 `specself-local` is a local CLI and read-only MCP server for explicitly selected
 [SpecSelf](https://specself.ai) Markdown files, built to pair directly with the
 [specself-starter](https://github.com/CaskeyCoding/specself-starter) life
@@ -18,28 +20,40 @@ organizes, connects, surfaces, and challenges*.
 
 ## Quick start
 
-### Install from GitHub Release `v0.3.0`
+### Install from PyPI (once `v0.3.1` is published to PyPI)
 
-Install directly from the published [GitHub Release `v0.3.0`](https://github.com/CaskeyCoding/specself-local/releases/tag/v0.3.0) wheel into a dedicated virtual environment (zero runtime dependencies):
+```bash
+python -m pip install specself-local
+```
+
+Or run directly with `uvx` once `v0.3.1` is published on PyPI:
+
+```bash
+uvx --from specself-local specself mcp /path/to/specself-starter --policy-file /path/to/specself-policy.json
+```
+
+### Direct GitHub Release wheel or pinned tag fallback
+
+You can also install directly from a [GitHub Release](https://github.com/CaskeyCoding/specself-local/releases) wheel into a dedicated virtual environment (zero runtime dependencies):
 
 On macOS or Linux:
 
 ```bash
 python3 -m venv .venv
-.venv/bin/python -m pip install https://github.com/CaskeyCoding/specself-local/releases/download/v0.3.0/specself_local-0.3.0-py3-none-any.whl
+.venv/bin/python -m pip install https://github.com/CaskeyCoding/specself-local/releases/download/v0.3.1/specself_local-0.3.1-py3-none-any.whl
 ```
 
 On Windows (PowerShell):
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install https://github.com/CaskeyCoding/specself-local/releases/download/v0.3.0/specself_local-0.3.0-py3-none-any.whl
+.\.venv\Scripts\python.exe -m pip install https://github.com/CaskeyCoding/specself-local/releases/download/v0.3.1/specself_local-0.3.1-py3-none-any.whl
 ```
 
-Or install from the pinned `v0.3.0` source tag:
+Or install from a pinned GitHub release tag (for example `v0.3.1` once tagged, or `v0.3.0`):
 
 ```bash
-python -m pip install git+https://github.com/CaskeyCoding/specself-local.git@v0.3.0
+python -m pip install git+https://github.com/CaskeyCoding/specself-local.git@v0.3.1
 ```
 
 Then run over stdio or register the installed `specself` executable path in Claude Code (on Windows, use `C:\path\to\.venv\Scripts\specself.exe`):
@@ -60,11 +74,11 @@ claude mcp add --transport stdio specself -- /path/to/.venv/bin/specself mcp /pa
 
 ### Offline / local wheel install
 
-Download the audited wheel and `SHA256SUMS.txt` from [GitHub Release `v0.3.0`](https://github.com/CaskeyCoding/specself-local/releases/tag/v0.3.0), verify the SHA-256 hash, and install into a virtual environment without contacting a package index:
+Download the audited wheel and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/CaskeyCoding/specself-local/releases), verify the SHA-256 hash, and install into a virtual environment without contacting a package index:
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install --no-index --no-deps .\specself_local-0.3.0-py3-none-any.whl
+.\.venv\Scripts\python.exe -m pip install --no-index --no-deps .\specself_local-0.3.1-py3-none-any.whl
 .\.venv\Scripts\specself.exe init C:\path\to\new-kit
 ```
 
@@ -72,7 +86,7 @@ On macOS or Linux:
 
 ```bash
 python3 -m venv .venv
-.venv/bin/python -m pip install --no-index --no-deps ./specself_local-0.3.0-py3-none-any.whl
+.venv/bin/python -m pip install --no-index --no-deps ./specself_local-0.3.1-py3-none-any.whl
 .venv/bin/specself init /path/to/new-kit
 ```
 
