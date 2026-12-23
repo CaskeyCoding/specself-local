@@ -18,30 +18,49 @@ organizes, connects, surfaces, and challenges*.
 
 ## Quick start
 
-### 1-line setup with `uvx` and Claude Code
+### Install from GitHub Release `v0.3.0`
 
-Once published to PyPI, launch directly without installing into a project
-environment:
+Install directly from the published [GitHub Release `v0.3.0`](https://github.com/CaskeyCoding/specself-local/releases/tag/v0.3.0) wheel into a dedicated virtual environment (zero runtime dependencies):
+
+On macOS or Linux:
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install https://github.com/CaskeyCoding/specself-local/releases/download/v0.3.0/specself_local-0.3.0-py3-none-any.whl
+```
+
+On Windows (PowerShell):
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install https://github.com/CaskeyCoding/specself-local/releases/download/v0.3.0/specself_local-0.3.0-py3-none-any.whl
+```
+
+Or install from the pinned `v0.3.0` source tag:
+
+```bash
+python -m pip install git+https://github.com/CaskeyCoding/specself-local.git@v0.3.0
+```
+
+Then run over stdio or register the installed `specself` executable path in Claude Code (on Windows, use `C:\path\to\.venv\Scripts\specself.exe`):
 
 ```bash
 # Run over stdio with a policy manifest
-uvx --from specself-local specself mcp /path/to/specself-starter --policy-file /path/to/specself-policy.json
+/path/to/.venv/bin/specself mcp /path/to/specself-starter --policy-file /path/to/specself-policy.json
 
-# Register in Claude Code in one line
-claude mcp add --transport stdio specself -- uvx --from specself-local specself mcp /path/to/specself-starter --policy-file /path/to/specself-policy.json
+# Register in Claude Code
+claude mcp add --transport stdio specself -- /path/to/.venv/bin/specself mcp /path/to/specself-starter --policy-file /path/to/specself-policy.json
 ```
 
 Or pass explicit selectors and a rolling journal window directly:
 
 ```bash
-claude mcp add --transport stdio specself -- uvx --from specself-local specself mcp /path/to/specself-starter --allow vision.md --allow principles/core/example.md --allow journal/2026-10-10.md --journal-days 14
+claude mcp add --transport stdio specself -- /path/to/.venv/bin/specself mcp /path/to/specself-starter --allow vision.md --allow principles/core/example.md --allow journal/2026-10-10.md --journal-days 14
 ```
 
 ### Offline / local wheel install
 
-Place the audited wheel in your working directory and compare its SHA-256 with
-`SHA256SUMS`, then install into a virtual environment without contacting a
-package index:
+Download the audited wheel and `SHA256SUMS.txt` from [GitHub Release `v0.3.0`](https://github.com/CaskeyCoding/specself-local/releases/tag/v0.3.0), verify the SHA-256 hash, and install into a virtual environment without contacting a package index:
 
 ```powershell
 python -m venv .venv
@@ -187,12 +206,14 @@ usage errors.
 
 ## MCP over stdio
 
+Configure your MCP client with the installed `specself` executable path (on
+Windows, use `"C:/path/to/.venv/Scripts/specself.exe"`):
+
 ```json
 {
-  "command": "uvx",
+  "command": "/path/to/.venv/bin/specself",
   "args": [
-    "--from", "specself-local",
-    "specself", "mcp", "/path/to/specself-starter",
+    "mcp", "/path/to/specself-starter",
     "--policy-file", "/path/to/specself-policy.json"
   ]
 }
