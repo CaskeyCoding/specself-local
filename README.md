@@ -4,7 +4,7 @@
 
 [![CI](https://github.com/CaskeyCoding/specself-local/actions/workflows/ci.yml/badge.svg)](https://github.com/CaskeyCoding/specself-local/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/specself-local)](https://pypi.org/project/specself-local/)
-[![Python](https://img.shields.io/pypi/pyversions/specself-local)](https://pypi.org/project/specself-local/)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](https://pypi.org/project/specself-local/)
 [![License: MIT](https://img.shields.io/github/license/CaskeyCoding/specself-local)](LICENSE)
 [![MCP Registry](https://img.shields.io/badge/MCP_Registry-ai.specself%2Fspecself--local-blue)](https://registry.modelcontextprotocol.io/v0.1/servers/ai.specself%2Fspecself-local/versions/0.3.1)
 [![Listed in ToolIndex](https://toolindex.org/badges/specself-local.svg)](https://toolindex.org/tools/specself-local/)
@@ -27,8 +27,11 @@ organizes, connects, surfaces, and challenges*.
 > Your MCP client may send selected content to its model provider. Local storage
 > and read-only access do not imply on-device model processing. The local-only
 > and no-network guarantees apply strictly to the `specself-local` CLI and MCP
-> server runtime; viewing this README on GitHub or PyPI fetches the third-party
-> badge SVGs above in your browser.
+> server runtime; viewing this rendered README on GitHub (directly or via
+> GitHub's Camo image proxy) or PyPI (directly or via a PyPI platform image
+> proxy) causes your browser or the platform image proxy to fetch the badge SVGs
+> above from four external hosts: `github.com`, `img.shields.io`,
+> `toolindex.org`, and `mcprush.com`.
 
 ## Quick start
 
