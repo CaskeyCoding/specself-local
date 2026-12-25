@@ -2,6 +2,15 @@
 
 <!-- mcp-name: ai.specself/specself-local -->
 
+[![CI](https://github.com/CaskeyCoding/specself-local/actions/workflows/ci.yml/badge.svg)](https://github.com/CaskeyCoding/specself-local/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/specself-local)](https://pypi.org/project/specself-local/)
+[![Python](https://img.shields.io/pypi/pyversions/specself-local)](https://pypi.org/project/specself-local/)
+[![License: MIT](https://img.shields.io/github/license/CaskeyCoding/specself-local)](LICENSE)
+[![MCP Registry](https://img.shields.io/badge/MCP_Registry-ai.specself%2Fspecself--local-blue)](https://registry.modelcontextprotocol.io/v0.1/servers/ai.specself%2Fspecself-local/versions/0.3.1)
+[![Listed in ToolIndex](https://toolindex.org/badges/specself-local.svg)](https://toolindex.org/tools/specself-local/)
+
+[![SpecSelf Local MCP server](https://mcprush.com/badge/specself-local-mcp/card.svg)](https://toolindex.org/tools/specself-local)
+
 `specself-local` is a local CLI and read-only MCP server for explicitly selected
 [SpecSelf](https://specself.ai) Markdown files, built to pair directly with the
 [specself-starter](https://github.com/CaskeyCoding/specself-starter) life
@@ -16,7 +25,10 @@ rule** via `initialize.instructions`: *the human decides and authors; the agent
 organizes, connects, surfaces, and challenges*.
 
 > Your MCP client may send selected content to its model provider. Local storage
-> and read-only access do not imply on-device model processing.
+> and read-only access do not imply on-device model processing. The local-only
+> and no-network guarantees apply strictly to the `specself-local` CLI and MCP
+> server runtime; viewing this README on GitHub or PyPI fetches the third-party
+> badge SVGs above in your browser.
 
 ## Quick start
 
