@@ -8,6 +8,8 @@
 [![License: MIT](https://img.shields.io/github/license/CaskeyCoding/specself-local)](LICENSE)
 [![MCP Registry](https://img.shields.io/badge/MCP_Registry-ai.specself%2Fspecself--local-blue)](https://registry.modelcontextprotocol.io/v0.1/servers/ai.specself%2Fspecself-local/versions/latest)
 [![Listed in ToolIndex](https://toolindex.org/badges/specself-local.svg)](https://toolindex.org/tools/specself-local/)
+[![Glama](https://img.shields.io/badge/Glama-specself--local-blue)](https://glama.ai/mcp/servers/CaskeyCoding/specself-local)
+[![mcptry](https://img.shields.io/badge/mcptry-specself--local-blue)](https://mcptry.com/servers/ai.specself/specself-local)
 
 [![SpecSelf Local MCP server](https://mcprush.com/badge/specself-local-mcp/card.svg)](https://toolindex.org/tools/specself-local)
 
@@ -308,4 +310,4 @@ The unchanged starter validator is pinned to source commit
 recorded in `server/_vendor/provenance.json`. See `LICENSE`, `NOTICE`, and
 `server/_vendor/LICENSE` for licensing.
 
-Links: [specself.ai](https://specself.ai) · [specself-starter](https://github.com/CaskeyCoding/specself-starter)
+Links: [specself.ai](https://specself.ai) · [specself-starter](https://github.com/CaskeyCoding/specself-starter) · [Glama](https://glama.ai/mcp/servers/CaskeyCoding/specself-local) · [mcptry](https://mcptry.com/servers/ai.specself/specself-local)
