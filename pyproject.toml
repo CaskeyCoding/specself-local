@@ -20,8 +20,11 @@ dependencies = []
 
 [project.urls]
 Homepage = "https://specself.ai"
+Documentation = "https://specself.ai/start"
 Starter = "https://github.com/CaskeyCoding/specself-starter"
 Repository = "https://github.com/CaskeyCoding/specself-local"
+Registry = "https://registry.modelcontextprotocol.io/v0.1/servers/ai.specself%2Fspecself-local/versions/latest"
+Author = "https://ericcaskey.com"
 
 [project.optional-dependencies]
 dev = ["build>=1.0", "pytest>=8.0"]

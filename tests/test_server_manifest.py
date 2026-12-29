@@ -114,13 +114,31 @@ def test_readme_contains_exact_mcp_name_ownership_marker():
     pattern = re.compile(r"mcp-name:\s*ai\.specself/specself-local(?=$|\s|<|-->)", re.MULTILINE)
     assert pattern.search(readme), f"README.md must contain exact '{EXPECTED_MARKER}' with a valid boundary"
     top_30 = "\n".join(readme.splitlines()[:30])
-    assert len(re.findall(r"\[!\[[^\]]+\]\([^)]+\)\]\([^)]+\)", top_30)) == 7
+    assert len(re.findall(r"\[!\[[^\]]+\]\([^)]+\)\]\([^)]+\)", top_30)) == 9
     assert "https://registry.modelcontextprotocol.io/v0.1/servers/ai.specself%2Fspecself-local/versions/latest" in top_30
     assert "versions/0.3.1" not in readme
     assert "[![SpecSelf Local MCP server](https://mcprush.com/badge/specself-local-mcp/card.svg)](https://toolindex.org/tools/specself-local)" in top_30
     for host in ("github.com", "img.shields.io", "toolindex.org", "mcprush.com"):
         assert f"`{host}`" in readme
     assert "Camo" in readme and "PyPI" in readme
+
+
+def test_pyproject_project_urls_and_readme_directory_links():
+    data = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))
+    urls = data["project"]["urls"]
+    expected_urls = {
+        "Homepage": "https://specself.ai",
+        "Documentation": "https://specself.ai/start",
+        "Starter": "https://github.com/CaskeyCoding/specself-starter",
+        "Repository": "https://github.com/CaskeyCoding/specself-local",
+        "Registry": "https://registry.modelcontextprotocol.io/v0.1/servers/ai.specself%2Fspecself-local/versions/latest",
+        "Author": "https://ericcaskey.com",
+    }
+    assert urls == expected_urls
+
+    readme = (REPO / "README.md").read_text(encoding="utf-8")
+    assert "https://glama.ai/mcp/servers/CaskeyCoding/specself-local" in readme
+    assert "https://mcptry.com/servers/ai.specself/specself-local" in readme
 
 
 def test_built_distributions_preserve_mcp_name_marker_in_metadata(tmp_path):
@@ -135,11 +153,22 @@ def test_built_distributions_preserve_mcp_name_marker_in_metadata(tmp_path):
     sdist = outdir / f"specself_local-{version}.tar.gz"
     assert wheel.is_file() and sdist.is_file()
 
+    expected_project_urls = (
+        "Project-URL: Homepage, https://specself.ai",
+        "Project-URL: Documentation, https://specself.ai/start",
+        "Project-URL: Starter, https://github.com/CaskeyCoding/specself-starter",
+        "Project-URL: Repository, https://github.com/CaskeyCoding/specself-local",
+        "Project-URL: Registry, https://registry.modelcontextprotocol.io/v0.1/servers/ai.specself%2Fspecself-local/versions/latest",
+        "Project-URL: Author, https://ericcaskey.com",
+    )
+
     with zipfile.ZipFile(wheel) as archive:
         metadata = archive.read(f"specself_local-{version}.dist-info/METADATA").decode("utf-8")
     assert EXPECTED_MARKER in metadata
     for classifier in EXPECTED_CLASSIFIERS:
         assert f"Classifier: {classifier}" in metadata
+    for header in expected_project_urls:
+        assert header in metadata
 
     with tarfile.open(sdist, "r:gz") as archive:
         pkg_info = archive.extractfile(f"specself_local-{version}/PKG-INFO").read().decode("utf-8")
@@ -147,4 +176,6 @@ def test_built_distributions_preserve_mcp_name_marker_in_metadata(tmp_path):
     assert EXPECTED_MARKER in pkg_info
     for classifier in EXPECTED_CLASSIFIERS:
         assert f"Classifier: {classifier}" in pkg_info
+    for header in expected_project_urls:
+        assert header in pkg_info
     assert json.loads(bundled_server_json)["name"] == EXPECTED_NAME
