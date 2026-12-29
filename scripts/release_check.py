@@ -49,11 +49,12 @@ PUBLIC_MIRROR_EXTRAS = frozenset({
     ".gitignore", ".gitattributes",
     "server.json",
     "docs/002-local-contract.md", "docs/release.md",
-    "scripts/release_check.py",
+    "scripts/pypi_canary.py", "scripts/release_check.py",
     "tests/test_cli.py", "tests/test_confined.py", "tests/test_distribution.py",
     "tests/test_local_policy.py", "tests/test_mcp_protocol.py",
-    "tests/test_server_manifest.py",
+    "tests/test_pypi_canary.py", "tests/test_server_manifest.py",
     ".github/workflows/ci.yml", ".github/workflows/publish.yml",
+    ".github/workflows/pypi-canary.yml",
 })
 SOURCE_FILES = PACKAGE_FILES | PUBLIC_MIRROR_EXTRAS | {
     "pyproject.toml", "MANIFEST.in", "README.md", "LICENSE", "NOTICE",
