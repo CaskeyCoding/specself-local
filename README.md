@@ -6,7 +6,7 @@
 [![PyPI](https://img.shields.io/pypi/v/specself-local)](https://pypi.org/project/specself-local/)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](https://pypi.org/project/specself-local/)
 [![License: MIT](https://img.shields.io/github/license/CaskeyCoding/specself-local)](LICENSE)
-[![MCP Registry](https://img.shields.io/badge/MCP_Registry-ai.specself%2Fspecself--local-blue)](https://registry.modelcontextprotocol.io/v0.1/servers/ai.specself%2Fspecself-local/versions/0.3.1)
+[![MCP Registry](https://img.shields.io/badge/MCP_Registry-ai.specself%2Fspecself--local-blue)](https://registry.modelcontextprotocol.io/v0.1/servers/ai.specself%2Fspecself-local/versions/latest)
 [![Listed in ToolIndex](https://toolindex.org/badges/specself-local.svg)](https://toolindex.org/tools/specself-local/)
 
 [![SpecSelf Local MCP server](https://mcprush.com/badge/specself-local-mcp/card.svg)](https://toolindex.org/tools/specself-local)
@@ -35,17 +35,25 @@ organizes, connects, surfaces, and challenges*.
 
 ## Quick start
 
-### Install from PyPI (once `v0.3.1` is published to PyPI)
+### Install from PyPI
 
 ```bash
 python -m pip install specself-local
 ```
 
-Or run directly with `uvx` once `v0.3.1` is published on PyPI:
+Or run directly with `uvx` without installing or cloning `specself-starter`:
 
 ```bash
-uvx --from specself-local specself mcp /path/to/specself-starter --policy-file /path/to/specself-policy.json
+# Preview policy JSON + Codex CLI config (dry-run by default; never reads note contents)
+uvx --from specself-local specself setup --corpus /path/to/notes --select goal-alpha.md --client codex
+
+# Write specself-policy.json and print registration for Codex, Claude Code, or Cursor
+uvx --from specself-local specself setup --corpus /path/to/notes --select goal-alpha.md --client codex --write
+uvx --from specself-local specself setup --corpus /path/to/notes --select goal-alpha.md --client claude-code
+uvx --from specself-local specself setup --corpus /path/to/notes --select goal-alpha.md --client cursor
 ```
+
+`specself setup` generates copyable client configs for **Codex** (`~/.codex/config.toml` and `codex mcp add`), **Claude Code** (`claude mcp add` and `.mcp.json`), and **Cursor** (`.cursor/mcp.json`). Pass `--launcher specself` (or `--specself-bin /path/to/specself`) if you prefer an installed executable over `uvx`. Existing policy and config files are never overwritten unless you pass `--force`, and `.sensitive/` or symlinked paths are always refused.
 
 ### Direct GitHub Release wheel or pinned tag fallback
 
@@ -55,20 +63,20 @@ On macOS or Linux:
 
 ```bash
 python3 -m venv .venv
-.venv/bin/python -m pip install https://github.com/CaskeyCoding/specself-local/releases/download/v0.3.1/specself_local-0.3.1-py3-none-any.whl
+.venv/bin/python -m pip install https://github.com/CaskeyCoding/specself-local/releases/download/v0.3.2/specself_local-0.3.2-py3-none-any.whl
 ```
 
 On Windows (PowerShell):
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install https://github.com/CaskeyCoding/specself-local/releases/download/v0.3.1/specself_local-0.3.1-py3-none-any.whl
+.\.venv\Scripts\python.exe -m pip install https://github.com/CaskeyCoding/specself-local/releases/download/v0.3.2/specself_local-0.3.2-py3-none-any.whl
 ```
 
-Or install from a pinned GitHub release tag (for example `v0.3.1` once tagged, or `v0.3.0`):
+Or install from a pinned GitHub release tag (for example `v0.3.2`):
 
 ```bash
-python -m pip install git+https://github.com/CaskeyCoding/specself-local.git@v0.3.1
+python -m pip install git+https://github.com/CaskeyCoding/specself-local.git@v0.3.2
 ```
 
 Then run over stdio or register the installed `specself` executable path in Claude Code (on Windows, use `C:\path\to\.venv\Scripts\specself.exe`):
@@ -93,7 +101,7 @@ Download the audited wheel and `SHA256SUMS.txt` from [GitHub Releases](https://g
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install --no-index --no-deps .\specself_local-0.3.1-py3-none-any.whl
+.\.venv\Scripts\python.exe -m pip install --no-index --no-deps .\specself_local-0.3.2-py3-none-any.whl
 .\.venv\Scripts\specself.exe init C:\path\to\new-kit
 ```
 
@@ -101,14 +109,14 @@ On macOS or Linux:
 
 ```bash
 python3 -m venv .venv
-.venv/bin/python -m pip install --no-index --no-deps ./specself_local-0.3.1-py3-none-any.whl
+.venv/bin/python -m pip install --no-index --no-deps ./specself_local-0.3.2-py3-none-any.whl
 .venv/bin/specself init /path/to/new-kit
 ```
 
 ## Platform support & confinement
 
 `specself-local` supports **Windows (x64 and ARM64 on local NTFS and ReFS Dev
-Drives)**, **Linux**, and **macOS** for `init`, `doctor`, and `mcp`.
+Drives)**, **Linux**, and **macOS** for `init`, `setup`, `doctor`, and `mcp`.
 
 - **Fail-closed OS confinement:** Symlinks, Windows junctions, cloud reparse
   points (including OneDrive Files On-Demand placeholders), hardlinked files,
@@ -220,7 +228,8 @@ specself doctor /path/to/specself-starter --policy-file /path/to/specself-policy
 ```
 
 `doctor` performs no writes and emits JSON with `scope: "selected-files"`,
-`valid`, `files_checked`, `errors`, and `warnings`. Exit status is `0` for a
+`valid`, `files_checked`, `snapshot_loaded_at`, `snapshot_file_count`,
+`restart_hint`, `errors`, and `warnings`. Exit status is `0` for a
 valid selection, `1` for invalid or unreadable selections, and `2` for CLI
 usage errors.
 
@@ -253,8 +262,12 @@ Windows, use `"C:/path/to/.venv/Scripts/specself.exe"`):
   is invalid, instead of starting a broken session.
 - **Zero-exposure launch:** `specself mcp ROOT` with no selections is valid and
   exposes zero corpus bytes.
-- **Immutable snapshot:** The selected files are fixed at launch. Restart the
-  server to pick up edits. No tool can expand selection or mutate files.
+- **Immutable snapshot & freshness status:** The selected files are loaded once
+  into memory at server start. Call `get_snapshot_status()` to inspect
+  `snapshot_loaded_at` (UTC ISO-8601), `snapshot_file_count`, and
+  `restart_hint` (strictly zero filenames and zero note contents). Restart the
+  MCP server to pick up edited notes. No tool can expand selection or mutate
+  files.
 
 ### Read-only MCP tools
 
@@ -269,6 +282,7 @@ Windows, use `"C:/path/to/.venv/Scripts/specself.exe"`):
 | `get_habits()` / `get_habit(id)` | List or read selected `habits/*.md` |
 | `recent_journal(limit=10)` | Read selected journal entries within the date boundary (`1..20`) |
 | `get_coherence(...)` | Advisory in-memory coherence summary (orphans, capacity, staleness, drift) over selected files |
+| `get_snapshot_status()` | Snapshot load timestamp (UTC ISO-8601), loaded file count, and restart hint (zero filenames, zero note contents) |
 
 MCP uses UTF-8 newline JSON and protocol version `2025-06-18`. `initialize`
 returns `instructions` carrying the SpecSelf one rule; `tools/list` accepts the

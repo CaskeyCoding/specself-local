@@ -90,6 +90,14 @@ class Reader:
         self.calls.append(("coherence", kwargs))
         return {"content_origin": "user-data", "advisory_only": True}
 
+    def get_snapshot_status(self):
+        self.calls.append("snapshot_status")
+        return {
+            "snapshot_loaded_at": "2026-12-29T12:00:00Z",
+            "snapshot_file_count": 0,
+            "restart_hint": "Snapshot loaded at server start; restart the MCP server to pick up edited notes.",
+        }
+
 
 @pytest.fixture
 def reader(monkeypatch):
@@ -114,7 +122,7 @@ def test_lifecycle_is_per_session_and_negotiates():
     assert first.handle_message(request("tools/list"))["error"]["code"] == -32600
     first.handle_message(READY)
     listed = first.handle_message(request("tools/list"))["result"]["tools"]
-    assert len(listed) == 13
+    assert len(listed) == 14
     assert first.handle_message(INIT)["error"]["code"] == -32600
     assert second.handle_message(request("tools/list"))["error"]["code"] == -32600
 
@@ -137,12 +145,15 @@ def test_expanded_horizon_and_coherence_tools(reader):
         ("get_projects", {}), ("get_project", {"id": "p1"}),
         ("get_habits", {}), ("get_habit", {"id": "h1"}),
         ("get_coherence", {"stale_days": 30, "project_ceiling": 5}),
+        ("get_snapshot_status", {}),
     ]:
         res = session.handle_message(request("tools/call", {"name": name, "arguments": args}))
         assert res["result"]["isError"] is False
     for bad in ({"stale_days": 0}, {"stale_days": True}, {"unknown": 1}, {"project_ceiling": 101}):
         res = session.handle_message(request("tools/call", {"name": "get_coherence", "arguments": bad}))
         assert res["error"]["code"] == -32602
+    bad_status = session.handle_message(request("tools/call", {"name": "get_snapshot_status", "arguments": {"extra": 1}}))
+    assert bad_status["error"]["code"] == -32602
 
 
 @pytest.mark.parametrize("params", [
@@ -373,6 +384,7 @@ def test_two_file_selected_read_exposes_only_selected_file(tmp_path):
         request("tools/call", {"name": "get_principle", "arguments": {"id": "fictional-alpha"}}, 3),
         request("tools/call", {"name": "get_principle", "arguments": {"id": "fictional-beta"}}, 4),
         request("tools/call", {"name": "get_coherence", "arguments": {}}, 5),
+        request("tools/call", {"name": "get_snapshot_status", "arguments": {}}, 6),
     )
     result = subprocess.run(
         [sys.executable, "-m", "server", "mcp", str(tmp_path), "--allow", "principles/core/fictional-alpha.md"],
@@ -383,8 +395,8 @@ def test_two_file_selected_read_exposes_only_selected_file(tmp_path):
     )
     assert result.returncode == 0 and not result.stderr
     responses = [json.loads(line) for line in result.stdout.splitlines()]
-    assert [response["id"] for response in responses] == [1, 2, 3, 4, 5]
-    assert responses[0]["result"]["serverInfo"] == {"name": "specself-local", "version": "0.3.1"}
+    assert [response["id"] for response in responses] == [1, 2, 3, 4, 5, 6]
+    assert responses[0]["result"]["serverInfo"] == {"name": "specself-local", "version": "0.3.2"}
     listed = responses[1]["result"]["structuredContent"]["principles"]
     assert [item["id"] for item in listed] == ["fictional-alpha"]
     selected = responses[2]["result"]["structuredContent"]
@@ -394,7 +406,39 @@ def test_two_file_selected_read_exposes_only_selected_file(tmp_path):
     assert "FICTIONAL_ALPHA_SELECTED_BODY" in selected["markdown"]
     assert responses[3]["result"]["structuredContent"] == {"available": False}
     assert responses[4]["result"]["structuredContent"]["counts"]["principles"] == 1
+    status = responses[5]["result"]["structuredContent"]
+    assert set(status.keys()) == {"snapshot_loaded_at", "snapshot_file_count", "restart_hint"}
+    assert status["snapshot_file_count"] == 1
+    assert status["snapshot_loaded_at"].endswith("Z")
+    assert "restart" in status["restart_hint"].lower()
+    status_wire = json.dumps(status).lower()
+    for leaked in ("fictional-alpha", "fictional-beta", "principles", ".md", "selected_body"):
+        assert leaked not in status_wire
     combined = result.stdout + result.stderr
     assert b"FICTIONAL_BETA_UNSELECTED_BODY" not in combined
     assert b"Fictional beta principle" not in combined
     assert b"fictional-beta" not in combined
+
+
+def test_snapshot_status_zero_exposure_and_iso8601(tmp_path):
+    from datetime import datetime
+    payload = wire(
+        INIT,
+        READY,
+        request("tools/call", {"name": "get_snapshot_status", "arguments": {}}, 2),
+    )
+    result = subprocess.run(
+        [sys.executable, "-m", "server", "mcp", str(tmp_path)],
+        cwd=REPO,
+        input=payload,
+        capture_output=True,
+        timeout=20,
+    )
+    assert result.returncode == 0 and not result.stderr
+    responses = [json.loads(line) for line in result.stdout.splitlines()]
+    status = responses[1]["result"]["structuredContent"]
+    assert set(status.keys()) == {"snapshot_loaded_at", "snapshot_file_count", "restart_hint"}
+    assert status["snapshot_file_count"] == 0
+    parsed = datetime.fromisoformat(status["snapshot_loaded_at"])
+    assert parsed.tzinfo is not None
+    assert status["restart_hint"] == "Snapshot loaded at server start; restart the MCP server to pick up edited notes."

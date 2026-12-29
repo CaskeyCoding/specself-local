@@ -14,10 +14,24 @@ import sys
 try:
     from . import confined
     from .corpus import CorpusError, CorpusReader, ExposurePolicy, load_policy_file
+    from .setup import (
+        SetupError,
+        VALID_CLIENTS,
+        VALID_LAUNCHERS,
+        format_setup_output,
+        run_setup,
+    )
     from ._vendor.kit_validate import DOMAIN_ENUM
 except ImportError:  # Support the old script entry point with explicit arguments.
     import confined
     from corpus import CorpusError, CorpusReader, ExposurePolicy, load_policy_file
+    from setup import (
+        SetupError,
+        VALID_CLIENTS,
+        VALID_LAUNCHERS,
+        format_setup_output,
+        run_setup,
+    )
     from _vendor.kit_validate import DOMAIN_ENUM
 
 TEMPLATES = ("principle.md", "vision.md", "journal-entry.md")
@@ -384,6 +398,7 @@ class _Parser(argparse.ArgumentParser):
     def error(self, message):
         # argparse's default error can echo arbitrary caller-supplied paths.
         self.exit(2, "specself: invalid arguments. Use init ROOT [--layout flat|starter], "
+                  "setup --corpus ROOT --select PATTERN [--client codex|claude-code|cursor] [--write], "
                   "doctor ROOT [--policy-file FILE | --allow RELPATH], "
                   "or mcp ROOT [--policy-file FILE | --allow RELPATH]. "
                   "Ambient/cloud sources are unsupported.\n")
@@ -395,6 +410,33 @@ def _parser():
     init_cmd = commands.add_parser("init", help="Create empty structure and unchanged templates.")
     init_cmd.add_argument("root")
     init_cmd.add_argument("--layout", choices=("flat", "starter"), default="flat")
+    setup_cmd = commands.add_parser(
+        "setup",
+        help="Generate an explicit allowlist policy and MCP client configuration (dry-run by default).",
+    )
+    setup_cmd.add_argument("root", nargs="?", default=None, help="Explicit local corpus directory.")
+    setup_cmd.add_argument("--corpus", default=None, metavar="PATH", help="Explicit local corpus directory.")
+    setup_cmd.add_argument(
+        "--select",
+        "--allow",
+        dest="select",
+        action="append",
+        default=[],
+        metavar="PATTERN",
+        help="Explicit relative path, unique Markdown filename, or glob pattern to allow (repeatable).",
+    )
+    setup_cmd.add_argument("--policy-file", default=None, metavar="PATH", help="Policy manifest path.")
+    setup_cmd.add_argument("--client", choices=VALID_CLIENTS, default="generic", help="Target MCP client format.")
+    setup_cmd.add_argument("--launcher", choices=VALID_LAUNCHERS, default="uvx", help="MCP server launcher.")
+    setup_cmd.add_argument("--specself-bin", default=None, metavar="PATH", help="Explicit specself executable path.")
+    setup_cmd.add_argument("--server-name", default="specself", help="MCP server name in client config.")
+    setup_cmd.add_argument("--layout", choices=("auto", "flat", "starter"), default="auto")
+    setup_cmd.add_argument("--journal-days", type=int, default=None, metavar="DAYS")
+    setup_cmd.add_argument("--journal-since", default=None, metavar="YYYY-MM-DD")
+    setup_cmd.add_argument("--write", action="store_true", help="Write the generated policy (and --config-file if set).")
+    setup_cmd.add_argument("--force", action="store_true", help="Allow overwriting an existing file with --write.")
+    setup_cmd.add_argument("--config-file", default=None, metavar="PATH", help="Optional client config file path for --write.")
+    setup_cmd.add_argument("--json", action="store_true", dest="as_json", help="Emit machine-readable JSON output.")
     for command in ("doctor", "mcp"):
         child = commands.add_parser(command)
         child.add_argument("root")
@@ -448,6 +490,38 @@ def main(argv=None):
             print("specself: initialization refused or failed safely.", file=sys.stderr)
             return 1
         print(json.dumps({"created": True, "corpus_files": 0}))
+        return 0
+    if args.command == "setup":
+        if args.root is not None and args.corpus is not None:
+            parser.error("Specify either positional ROOT or --corpus, not both")
+        corpus_path = args.corpus if args.corpus is not None else args.root
+        if not corpus_path:
+            parser.error("Explicit corpus root required")
+        try:
+            result = run_setup(
+                corpus=corpus_path,
+                select=args.select,
+                policy_file=args.policy_file,
+                client=args.client,
+                launcher=args.launcher,
+                specself_bin=args.specself_bin,
+                server_name=args.server_name,
+                layout=args.layout,
+                journal_days=args.journal_days,
+                journal_since=args.journal_since,
+                write=args.write,
+                force=args.force,
+                config_file=args.config_file,
+            )
+        except SetupError as exc:
+            print(f"specself: {exc}", file=sys.stderr)
+            if exc.hint:
+                print(f"specself: hint: {exc.hint}", file=sys.stderr)
+            return 1
+        except Exception:
+            print("specself: setup could not complete safely.", file=sys.stderr)
+            return 1
+        sys.stdout.write(format_setup_output(result, as_json=args.as_json))
         return 0
     if args.command == "doctor" and not args.allow and not args.policy_file:
         parser.error("Explicit selection required")

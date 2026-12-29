@@ -17,6 +17,13 @@ same confined handle layer.
 (default), `--layout starter`, `--layout flat`, or consistent `your-life/`
 selector prefixes.
 
+`specself setup` generates v1 allowlist policy manifests and client registration
+snippets (`codex`, `claude-code`, `cursor`, `claude-desktop`, `generic`,
+`policy`) for either `uvx` (default) or installed `specself` launchers. It
+defaults to dry-run preview, refuses to overwrite existing files without
+`--force`, refuses `.sensitive/` and symlinked targets, never reads private
+note contents, and never prints unselected filenames.
+
 ## Confinement & snapshot invariants
 
 - **Cross-platform confined reads and init:** Windows x64/ARM64 (local NTFS and
@@ -45,7 +52,11 @@ selector prefixes.
 
 All MCP tools (`get_principles`, `get_principle`, `get_vision`, `get_goals`,
 `get_goal`, `get_areas`, `get_area`, `get_projects`, `get_project`,
-`get_habits`, `get_habit`, `recent_journal`, `get_coherence`) are strictly
-read-only and return `content_origin: "user-data"`. `initialize` returns
-`instructions` stating the SpecSelf one rule (human decides and authors).
-`tools/list` accepts the optional `cursor` parameter per MCP `2025-06-18`.
+`get_habits`, `get_habit`, `recent_journal`, `get_coherence`,
+`get_snapshot_status`) are strictly read-only. Corpus-reading tools return
+`content_origin: "user-data"`, while `get_snapshot_status` returns only
+`snapshot_loaded_at` (UTC ISO-8601), `snapshot_file_count`, and `restart_hint`
+with zero filenames and zero note contents. `initialize` returns `instructions`
+stating the SpecSelf one rule (human decides and authors) and snapshot reload
+semantics. `tools/list` accepts the optional `cursor` parameter per MCP
+`2025-06-18`.

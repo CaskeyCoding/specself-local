@@ -11,11 +11,18 @@ import tomllib
 import zipfile
 
 import server
+from server import mcp_server
 
 REPO = Path(__file__).resolve().parents[1]
 EXPECTED_SCHEMA = "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json"
 EXPECTED_NAME = "ai.specself/specself-local"
 EXPECTED_MARKER = f"mcp-name: {EXPECTED_NAME}"
+EXPECTED_CLASSIFIERS = (
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+)
 VALID_FORMATS = {"string", "number", "boolean", "filepath"}
 VALID_ICON_MIMES = {"image/png", "image/jpeg", "image/jpg", "image/svg+xml", "image/webp"}
 
@@ -36,7 +43,7 @@ def test_server_json_conforms_to_2025_12_11_registry_schema():
 
     manifest = json.loads(raw)
     version = load_pyproject_version()
-    assert version == server.__version__
+    assert version == server.__version__ == mcp_server.SERVER_INFO["version"]
 
     assert manifest["$schema"] == EXPECTED_SCHEMA
     assert manifest["name"] == EXPECTED_NAME
@@ -106,6 +113,14 @@ def test_readme_contains_exact_mcp_name_ownership_marker():
     assert "app.specself.com" not in readme.lower()
     pattern = re.compile(r"mcp-name:\s*ai\.specself/specself-local(?=$|\s|<|-->)", re.MULTILINE)
     assert pattern.search(readme), f"README.md must contain exact '{EXPECTED_MARKER}' with a valid boundary"
+    top_30 = "\n".join(readme.splitlines()[:30])
+    assert len(re.findall(r"\[!\[[^\]]+\]\([^)]+\)\]\([^)]+\)", top_30)) == 7
+    assert "https://registry.modelcontextprotocol.io/v0.1/servers/ai.specself%2Fspecself-local/versions/latest" in top_30
+    assert "versions/0.3.1" not in readme
+    assert "[![SpecSelf Local MCP server](https://mcprush.com/badge/specself-local-mcp/card.svg)](https://toolindex.org/tools/specself-local)" in top_30
+    for host in ("github.com", "img.shields.io", "toolindex.org", "mcprush.com"):
+        assert f"`{host}`" in readme
+    assert "Camo" in readme and "PyPI" in readme
 
 
 def test_built_distributions_preserve_mcp_name_marker_in_metadata(tmp_path):
@@ -123,9 +138,13 @@ def test_built_distributions_preserve_mcp_name_marker_in_metadata(tmp_path):
     with zipfile.ZipFile(wheel) as archive:
         metadata = archive.read(f"specself_local-{version}.dist-info/METADATA").decode("utf-8")
     assert EXPECTED_MARKER in metadata
+    for classifier in EXPECTED_CLASSIFIERS:
+        assert f"Classifier: {classifier}" in metadata
 
     with tarfile.open(sdist, "r:gz") as archive:
         pkg_info = archive.extractfile(f"specself_local-{version}/PKG-INFO").read().decode("utf-8")
         bundled_server_json = archive.extractfile(f"specself_local-{version}/server.json").read().decode("utf-8")
     assert EXPECTED_MARKER in pkg_info
+    for classifier in EXPECTED_CLASSIFIERS:
+        assert f"Classifier: {classifier}" in pkg_info
     assert json.loads(bundled_server_json)["name"] == EXPECTED_NAME
