@@ -120,3 +120,13 @@ def get_coherence(stale_days=90, stalled_days=7, project_ceiling=3, goal_ceiling
         project_ceiling=project_ceiling,
         goal_ceiling=goal_ceiling,
     )
+
+
+@tool(
+    'get_snapshot_status',
+    'Return snapshot load timestamp (UTC ISO-8601), loaded file count, and restart guidance without filenames or note contents.',
+    _EMPTY,
+    _READ_ONLY,
+)
+def get_snapshot_status():
+    return get_reader().get_snapshot_status()

@@ -198,6 +198,9 @@ def test_doctor_selected_scope_nonmutating_and_invalid_exit(tmp_path):
     report = json.loads(result.stdout)
     assert report["scope"] == "selected-files" and report["valid"] is True
     assert report["files_checked"] == 1
+    assert report["snapshot_file_count"] == 1
+    assert isinstance(report["snapshot_loaded_at"], str) and report["snapshot_loaded_at"].endswith("Z")
+    assert report["restart_hint"] == "Snapshot loaded at server start; restart the MCP server to pick up edited notes."
     assert tree(tmp_path) == before
     put_journal(tmp_path, JOURNAL.replace("daily", "INVALID-SECRET"))
     before = tree(tmp_path)

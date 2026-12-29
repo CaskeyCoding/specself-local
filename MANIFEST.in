@@ -12,6 +12,7 @@ include server/__main__.py
 include server/cli.py
 include server/confined.py
 include server/corpus.py
+include server/setup.py
 include server/snapshot.py
 include server/tools_corpus.py
 include server/mcp_server.py
@@ -34,6 +35,7 @@ include tests/test_local_policy.py
 include tests/test_mcp_protocol.py
 include tests/test_pypi_canary.py
 include tests/test_server_manifest.py
+include tests/test_setup.py
 include .github/workflows/ci.yml
 include .github/workflows/publish.yml
 include .github/workflows/pypi-canary.yml

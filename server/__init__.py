@@ -1,6 +1,6 @@
 """specself-local: local, read-only SpecSelf corpus CLI and MCP server."""
 
-__version__ = "0.3.1"
+__version__ = "0.3.2"
 
 
 def __getattr__(name):
@@ -15,7 +15,7 @@ def __getattr__(name):
         def find_package_modules(self, package, package_dir):
             allowed = {
                 "specself": {"__init__", "__main__", "cli", "confined", "corpus",
-                             "snapshot", "tools_corpus", "mcp_server", "stdio_server"},
+                             "setup", "snapshot", "tools_corpus", "mcp_server", "stdio_server"},
                 "specself._vendor": {"__init__", "kit_validate"},
             }
             return [entry for entry in super().find_package_modules(package, package_dir)

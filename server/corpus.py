@@ -1,7 +1,7 @@
 """Explicit local selection, unchanged starter validation, read-only results."""
 from copy import deepcopy
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 import json
 import math
 import os
@@ -30,6 +30,7 @@ _VALID_LAYOUTS = frozenset({'auto', 'flat', 'starter'})
 _FLAT_HORIZONS = frozenset({'goals', 'areas', 'projects', 'habits', 'journal'})
 _STARTER_PREFIX = 'your-life/'
 _POLICY_KEYS = frozenset({'version', 'layout', 'allow', 'journal_since', 'journal_days'})
+SNAPSHOT_RESTART_HINT = 'Snapshot loaded at server start; restart the MCP server to pick up edited notes.'
 
 _KNOWN_FIELDS = frozenset().union(*kit_validate.REQUIRED_FIELDS.values()) | {
     'serves', 'supersedes', 'related',
@@ -168,6 +169,11 @@ def _decode_strict_json(raw: bytes):
 
 def load_policy_file(path) -> PolicyManifest:
     """Load and validate a confined JSON policy manifest."""
+    raw_text = os.fspath(path)
+    norm_parts = raw_text.replace('\\', '/').split('/')
+    abs_parts = os.path.abspath(raw_text).replace('\\', '/').split('/')
+    if any(part.lower() == '.sensitive' for part in (*norm_parts, *abs_parts)):
+        raise CorpusError('Policy file path targets a restricted directory')
     try:
         raw = read_confined_file(path, MAX_FILE_BYTES)
     except ConfinedError as exc:
@@ -344,6 +350,13 @@ class CorpusReader:
         except (UnicodeError, OSError):
             raise CorpusError('Selected snapshot could not be read safely') from None
         self.resolved_layout = resolved_layout
+        self.snapshot_loaded_at = (
+            datetime.now(timezone.utc)
+            .replace(microsecond=0)
+            .isoformat()
+            .replace('+00:00', 'Z')
+        )
+        self.snapshot_file_count = len(self._texts)
         self._root = SnapshotPath(files)
         self._metadata = {}
         self._external_ref_warnings = []
@@ -370,6 +383,9 @@ class CorpusReader:
                 'scope': 'selected-files',
                 'valid': not errors,
                 'files_checked': count,
+                'snapshot_loaded_at': self.snapshot_loaded_at,
+                'snapshot_file_count': self.snapshot_file_count,
+                'restart_hint': SNAPSHOT_RESTART_HINT,
                 'errors': errors,
                 'warnings': warnings,
             }
@@ -378,12 +394,23 @@ class CorpusReader:
                 'scope': 'selected-files',
                 'valid': False,
                 'files_checked': len(files),
+                'snapshot_loaded_at': self.snapshot_loaded_at,
+                'snapshot_file_count': self.snapshot_file_count,
+                'restart_hint': SNAPSHOT_RESTART_HINT,
                 'errors': ['Invalid artifact structure'],
                 'warnings': [],
             }
 
     def validate_snapshot(self):
         return deepcopy(self._validation)
+
+    def get_snapshot_status(self):
+        """Return content-free, filename-free snapshot freshness metadata."""
+        return {
+            'snapshot_loaded_at': self.snapshot_loaded_at,
+            'snapshot_file_count': self.snapshot_file_count,
+            'restart_hint': SNAPSHOT_RESTART_HINT,
+        }
 
     def _require_valid(self):
         if not self._validation['valid']:

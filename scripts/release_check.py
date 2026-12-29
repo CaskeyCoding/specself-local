@@ -24,7 +24,7 @@ import zipfile
 import zlib
 
 NAME = "specself_local"
-VERSION = "0.3.1"
+VERSION = "0.3.2"
 PREFIX = f"{NAME}-{VERSION}"
 DIST_INFO = f"{PREFIX}.dist-info"
 SOURCE_COMMIT = "5b22bd90801c4964657d7453def715d19aa7fb7c"
@@ -38,8 +38,9 @@ UPSTREAM_HASHES = {
 # Intentional exact files, never globbed from the checkout or inferred from Git.
 PACKAGE_FILES = frozenset({
     "server/__init__.py", "server/__main__.py", "server/cli.py",
-    "server/confined.py", "server/corpus.py", "server/snapshot.py",
-    "server/tools_corpus.py", "server/mcp_server.py", "server/stdio_server.py",
+    "server/confined.py", "server/corpus.py", "server/setup.py",
+    "server/snapshot.py", "server/tools_corpus.py", "server/mcp_server.py",
+    "server/stdio_server.py",
     "server/_vendor/__init__.py", "server/_vendor/kit_validate.py",
     "server/_vendor/provenance.json", "server/_vendor/LICENSE",
     "server/_vendor/templates/principle.md", "server/_vendor/templates/vision.md",
@@ -53,6 +54,7 @@ PUBLIC_MIRROR_EXTRAS = frozenset({
     "tests/test_cli.py", "tests/test_confined.py", "tests/test_distribution.py",
     "tests/test_local_policy.py", "tests/test_mcp_protocol.py",
     "tests/test_pypi_canary.py", "tests/test_server_manifest.py",
+    "tests/test_setup.py",
     ".github/workflows/ci.yml", ".github/workflows/publish.yml",
     ".github/workflows/pypi-canary.yml",
 })
@@ -77,7 +79,13 @@ EXPECTED_MCP_TOOLS = frozenset({
     "get_principles", "get_principle", "get_vision", "recent_journal",
     "get_goals", "get_goal", "get_areas", "get_area",
     "get_projects", "get_project", "get_habits", "get_habit",
-    "get_coherence",
+    "get_coherence", "get_snapshot_status",
+})
+EXPECTED_CLASSIFIERS = frozenset({
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
 })
 MAX_FILE = 256 * 1024
 MAX_TOTAL = 4 * 1024 * 1024
@@ -374,6 +382,8 @@ def check_metadata(data):
     }
     require(meta.get_all("Requires-Python") == [">=3.11"] and set(meta.get_all("Requires-Dist", [])) <= development, "distribution runtime dependency forbidden")
     require(set(meta.get_all("License-File", [])) == {"LICENSE", "NOTICE"}, "distribution licenses missing")
+    require(EXPECTED_CLASSIFIERS <= set(meta.get_all("Classifier", [])), "Python 3.11-3.13 classifiers missing")
+    require("mcp-name: ai.specself/specself-local" in data.decode("utf-8"), "distribution metadata missing MCP registry mcp-name marker")
 
 
 def verify_wheel(files, source):
@@ -429,11 +439,28 @@ def smoke(wheel, work):
     for name in fixtures:
         options.extend(("--allow", name))
     options.extend(("--journal-since", "2026-10-10"))
+    setup_preview = run(
+        [str(command), "setup", "--corpus", str(corpus), "--select", "synthetic-rule.md", "--client", "codex"],
+        work,
+        label="installed setup dry-run",
+    )
+    require(b"[mcp_servers.specself]" in setup_preview, "setup dry-run missing codex snippet")
+    require(b"SYNTHETIC_UNSELECTED_PRINCIPLE" not in setup_preview and b"unselected-rule" not in setup_preview and b"SYNTHETIC_PRINCIPLE" not in setup_preview, "setup leaked note content or unselected filename")
+    require(not (corpus / "specself-policy.json").exists(), "setup dry-run wrote policy file")
     doctor = run([str(command), "doctor", *options], work, label="installed selected-scope doctor")
     require(b"SYNTHETIC_UNSELECTED_PRINCIPLE" not in doctor and b"unselected-rule" not in doctor, "doctor exposed unselected fixture")
     try:
         report = json.loads(doctor)
-        require(isinstance(report, dict) and report.get("scope") == "selected-files" and report.get("valid") is True and report.get("files_checked") == 3, "doctor selected-scope result mismatch")
+        require(
+            isinstance(report, dict)
+            and report.get("scope") == "selected-files"
+            and report.get("valid") is True
+            and report.get("files_checked") == 3
+            and report.get("snapshot_file_count") == 3
+            and isinstance(report.get("snapshot_loaded_at"), str)
+            and "restart" in str(report.get("restart_hint", "")).lower(),
+            "doctor selected-scope result mismatch",
+        )
     except ValueError:
         raise ReleaseError("invalid doctor response") from None
     requests = [
@@ -448,15 +475,16 @@ def smoke(wheel, work):
         ("get_vision", {}),
         ("recent_journal", {"limit": 1}),
         ("get_coherence", {}),
+        ("get_snapshot_status", {}),
     ]
     requests.extend({"jsonrpc": "2.0", "id": i, "method": "tools/call", "params": {"name": name, "arguments": args}} for i, (name, args) in enumerate(calls, 3))
     output = run([str(command), "mcp", *options], work, stdin=("\n".join(json.dumps(r) for r in requests) + "\n").encode(), timeout=30, label="installed MCP session")
     require(b"SYNTHETIC_UNSELECTED_PRINCIPLE" not in output and b"unselected-rule" not in output, "MCP exposed unselected fixture")
     try:
         lines = output.splitlines()
-        require(len(lines) == 8 and all(len(line) + 1 <= 512 * 1024 for line in lines), "MCP framing mismatch")
+        require(len(lines) == 9 and all(len(line) + 1 <= 512 * 1024 for line in lines), "MCP framing mismatch")
         replies = [json.loads(line) for line in lines]
-        require([r.get("id") for r in replies] == list(range(1, 9)), "MCP response lifecycle mismatch")
+        require([r.get("id") for r in replies] == list(range(1, 10)), "MCP response lifecycle mismatch")
         require(all(r.get("jsonrpc") == "2.0" and "result" in r and "error" not in r for r in replies), "MCP response failed")
         require(replies[0]["result"]["protocolVersion"] == "2025-06-18", "MCP protocol mismatch")
         require(replies[0]["result"]["serverInfo"]["version"] == VERSION, "MCP server version mismatch")
@@ -472,6 +500,16 @@ def smoke(wheel, work):
             require(marker in json.dumps(reply["result"]), "MCP selected content missing")
         require(replies[7]["result"]["structuredContent"]["advisory_only"] is True, "MCP coherence result mismatch")
         require(replies[7]["result"]["structuredContent"]["counts"]["principles"] == 1, "MCP coherence count mismatch")
+        status = replies[8]["result"]["structuredContent"]
+        require(
+            set(status.keys()) == {"snapshot_loaded_at", "snapshot_file_count", "restart_hint"}
+            and status["snapshot_file_count"] == 3
+            and isinstance(status["snapshot_loaded_at"], str)
+            and "restart" in status["restart_hint"].lower()
+            and "synthetic" not in json.dumps(status).lower()
+            and ".md" not in json.dumps(status).lower(),
+            "MCP snapshot status mismatch",
+        )
     except (ValueError, KeyError, TypeError, AttributeError):
         raise ReleaseError("invalid MCP response") from None
     after = {p.relative_to(corpus).as_posix(): p.read_bytes() for p in corpus.rglob("*") if p.is_file()}
