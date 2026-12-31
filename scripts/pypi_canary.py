@@ -18,6 +18,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -419,6 +420,35 @@ def canary_subprocess_env(uv_cache_dir: Path) -> dict[str, str]:
     return env
 
 
+def stripped_canary_subprocess_env(uv_cache_dir: Path) -> dict[str, str]:
+    """Build a stripped subprocess env matching MCP clients that drop PROCESSOR_ARCHITECTURE."""
+    blocked = {
+        "PYTHONPATH",
+        "SPECSELF_CORPUS_DIR",
+        "CORPUS_BUCKET",
+        "PROCESSOR_ARCHITECTURE",
+        "PROCESSOR_ARCHITEW6432",
+    }
+    env = {k: v for k, v in os.environ.items() if k.upper() not in blocked}
+    env["PYTHONUTF8"] = "1"
+    env["UV_CACHE_DIR"] = str(uv_cache_dir)
+    return env
+
+
+def parse_version_tuple(version: str) -> tuple[int, ...]:
+    """Parse numeric release components from a version string (e.g. '0.3.3' -> (0, 3, 3))."""
+    parts = re.findall(r"[0-9]+", version or "")
+    return tuple(int(p) for p in parts[:3])
+
+
+def should_require_stripped_env(pypi_version: str, *, os_name: str | None = None) -> bool:
+    """Require stripped PROCESSOR_ARCHITECTURE MCP check on POSIX and on Windows >= 0.3.3."""
+    active_os = os.name if os_name is None else os_name
+    if active_os != "nt":
+        return True
+    return parse_version_tuple(pypi_version) >= (0, 3, 3)
+
+
 def detect_uv_version(cwd: Path, env: dict[str, str]) -> str:
     """Return the installed uv version string."""
     executable = shutil.which("uv") or shutil.which("uvx")
@@ -444,6 +474,7 @@ def run_canary(
     pypi_url: str = PYPI_URL,
     registry_url: str = REGISTRY_URL,
     timeout: float = 180.0,
+    require_stripped_env: bool | None = None,
 ) -> dict:
     """Execute the full live-PyPI uvx canary and return its structured JSON receipt."""
     pypi_payload = fetch_json(pypi_url)
@@ -521,11 +552,48 @@ def run_canary(
             expected_version=parity["pypi_version"],
         )
 
+        enforce_stripped = (
+            should_require_stripped_env(parity["pypi_version"])
+            if require_stripped_env is None
+            else require_stripped_env
+        )
+        stripped_stdout = ""
+        stripped_stderr = ""
+        if enforce_stripped:
+            stripped_env = stripped_canary_subprocess_env(uv_cache_dir)
+            try:
+                stripped_proc = subprocess.run(
+                    mcp_cmd,
+                    cwd=empty_cwd,
+                    env=stripped_env,
+                    input=mcp_stdin,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=timeout,
+                )
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                raise CanaryError(f"uvx stripped-env mcp execution failed: {exc}") from None
+            stripped_stdout = stripped_proc.stdout
+            stripped_stderr = stripped_proc.stderr
+            verify_mcp_session(
+                stripped_proc.returncode,
+                stripped_stdout,
+                stripped_stderr,
+                expected_version=parity["pypi_version"],
+            )
+            stripped_env_mcp_ok: bool | str = True
+        else:
+            stripped_env_mcp_ok = "skipped_windows_pre_0_3_3"
+
         beta_marker_leaks = count_beta_marker_leaks(
             doctor_proc.stdout,
             doctor_proc.stderr,
             mcp_proc.stdout,
             mcp_proc.stderr,
+            stripped_stdout,
+            stripped_stderr,
         )
         require(beta_marker_leaks == 0, f"Beta marker leaks detected: {beta_marker_leaks}")
 
@@ -548,6 +616,7 @@ def run_canary(
         "mcp_tool_count": mcp_summary["mcp_tool_count"],
         "selected_goal_visible": mcp_summary["selected_goal_visible"],
         "unselected_goal_blocked": mcp_summary["unselected_goal_blocked"],
+        "stripped_env_mcp_ok": stripped_env_mcp_ok,
         "beta_marker_leaks": beta_marker_leaks,
         "os": platform.system(),
         "arch": platform.machine(),
@@ -565,9 +634,15 @@ def main(argv: list[str] | None = None) -> int:
         metavar="PATH",
         help="Optional path to also write the structured JSON receipt.",
     )
+    parser.add_argument(
+        "--require-stripped-env",
+        action="store_true",
+        default=None,
+        help="Always enforce the stripped-env MCP handshake check regardless of live PyPI version.",
+    )
     args = parser.parse_args(argv)
     try:
-        receipt = run_canary()
+        receipt = run_canary(require_stripped_env=args.require_stripped_env)
     except CanaryError as exc:
         print(f"FAIL: {exc}", file=sys.stderr)
         return 1

@@ -33,8 +33,8 @@ organizes, connects, surfaces, and challenges*.
 > server runtime; viewing this rendered README on GitHub (directly or via
 > GitHub's Camo image proxy) or PyPI (directly or via a PyPI platform image
 > proxy) causes your browser or the platform image proxy to fetch the badge SVGs
-> above from four external hosts: `github.com`, `img.shields.io`,
-> `toolindex.org`, and `mcprush.com`.
+> above from five external hosts: `github.com`, `img.shields.io`,
+> `toolindex.org`, `mcprush.com`, and `mcp-index.tensorblock.co`.
 
 ## Quick start
 
@@ -66,20 +66,20 @@ On macOS or Linux:
 
 ```bash
 python3 -m venv .venv
-.venv/bin/python -m pip install https://github.com/CaskeyCoding/specself-local/releases/download/v0.3.2/specself_local-0.3.2-py3-none-any.whl
+.venv/bin/python -m pip install https://github.com/CaskeyCoding/specself-local/releases/download/v0.3.3/specself_local-0.3.3-py3-none-any.whl
 ```
 
 On Windows (PowerShell):
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install https://github.com/CaskeyCoding/specself-local/releases/download/v0.3.2/specself_local-0.3.2-py3-none-any.whl
+.\.venv\Scripts\python.exe -m pip install https://github.com/CaskeyCoding/specself-local/releases/download/v0.3.3/specself_local-0.3.3-py3-none-any.whl
 ```
 
-Or install from a pinned GitHub release tag (for example `v0.3.2`):
+Or install from a pinned GitHub release tag (for example `v0.3.3`):
 
 ```bash
-python -m pip install git+https://github.com/CaskeyCoding/specself-local.git@v0.3.2
+python -m pip install git+https://github.com/CaskeyCoding/specself-local.git@v0.3.3
 ```
 
 Then run over stdio or register the installed `specself` executable path in Claude Code (on Windows, use `C:\path\to\.venv\Scripts\specself.exe`):
@@ -104,7 +104,7 @@ Download the audited wheel and `SHA256SUMS.txt` from [GitHub Releases](https://g
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install --no-index --no-deps .\specself_local-0.3.2-py3-none-any.whl
+.\.venv\Scripts\python.exe -m pip install --no-index --no-deps .\specself_local-0.3.3-py3-none-any.whl
 .\.venv\Scripts\specself.exe init C:\path\to\new-kit
 ```
 
@@ -112,7 +112,7 @@ On macOS or Linux:
 
 ```bash
 python3 -m venv .venv
-.venv/bin/python -m pip install --no-index --no-deps ./specself_local-0.3.2-py3-none-any.whl
+.venv/bin/python -m pip install --no-index --no-deps ./specself_local-0.3.3-py3-none-any.whl
 .venv/bin/specself init /path/to/new-kit
 ```
 

@@ -313,3 +313,109 @@ def test_canary_subprocess_env_strips_local_checkout_vars(tmp_path, monkeypatch)
     assert "CORPUS_BUCKET" not in env
     assert env["UV_CACHE_DIR"] == str(cache_dir)
     assert env["PYTHONUTF8"] == "1"
+
+
+def test_stripped_canary_subprocess_env_removes_processor_architecture(tmp_path, monkeypatch):
+    mod = canary_module()
+    monkeypatch.setenv("PYTHONPATH", "local-checkout")
+    monkeypatch.setenv("SPECSELF_CORPUS_DIR", "private-corpus")
+    monkeypatch.setenv("CORPUS_BUCKET", "private-bucket")
+    monkeypatch.setenv("PROCESSOR_ARCHITECTURE", "AMD64")
+    monkeypatch.setenv("PROCESSOR_ARCHITEW6432", "AMD64")
+    cache_dir = tmp_path / "uv-cache"
+    env = mod.stripped_canary_subprocess_env(cache_dir)
+    upper_keys = {k.upper() for k in env}
+    for blocked in (
+        "PYTHONPATH",
+        "SPECSELF_CORPUS_DIR",
+        "CORPUS_BUCKET",
+        "PROCESSOR_ARCHITECTURE",
+        "PROCESSOR_ARCHITEW6432",
+    ):
+        assert blocked not in upper_keys
+    assert env["UV_CACHE_DIR"] == str(cache_dir)
+    assert env["PYTHONUTF8"] == "1"
+
+
+@pytest.mark.parametrize(
+    "version,os_name,expected",
+    [
+        ("0.3.2", "posix", True),
+        ("0.3.3", "posix", True),
+        ("0.3.2", "nt", False),
+        ("0.3.3", "nt", True),
+        ("0.4.0", "nt", True),
+        ("1.0.0", "nt", True),
+    ],
+)
+def test_should_require_stripped_env_version_and_os_gate(version, os_name, expected):
+    mod = canary_module()
+    assert mod.should_require_stripped_env(version, os_name=os_name) is expected
+
+
+def test_run_canary_enforces_stripped_env_mcp_on_033_and_rejects_failure(monkeypatch):
+    mod = canary_module()
+    monkeypatch.setenv("PROCESSOR_ARCHITECTURE", "AMD64")
+    monkeypatch.setenv("PROCESSOR_ARCHITEW6432", "AMD64")
+    monkeypatch.setattr(mod.shutil, "which", lambda name: "/usr/bin/uvx")
+    monkeypatch.setattr(mod, "detect_uv_version", lambda cwd, env: "uv 0.6.0")
+    monkeypatch.setattr(mod.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(mod.platform, "machine", lambda: "AMD64")
+    monkeypatch.setattr(mod.platform, "python_version", lambda: "3.13.0")
+
+    def fake_fetch(url):
+        if "pypi.org" in url:
+            return make_pypi_payload("0.3.3")
+        return make_registry_payload(version="0.3.3")
+
+    monkeypatch.setattr(mod, "fetch_json", fake_fetch)
+
+    seen_envs = []
+
+    class FakeProc:
+        def __init__(self, returncode, stdout, stderr=""):
+            self.returncode = returncode
+            self.stdout = stdout
+            self.stderr = stderr
+
+    def fake_run(cmd, *, cwd, env, input=None, **kwargs):
+        seen_envs.append(dict(env))
+        if "doctor" in cmd:
+            return FakeProc(0, json.dumps({
+                "scope": "selected-files",
+                "valid": True,
+                "files_checked": 1,
+                "errors": [],
+                "warnings": [],
+            }))
+        return FakeProc(0, make_mcp_stdout(mod, server_version="0.3.3"))
+
+    monkeypatch.setattr(mod.subprocess, "run", fake_run)
+    receipt = mod.run_canary()
+    assert receipt["pypi_version"] == "0.3.3"
+    assert receipt["stripped_env_mcp_ok"] is True
+    assert len(seen_envs) == 3
+    stripped_keys = {k.upper() for k in seen_envs[2]}
+    assert "PROCESSOR_ARCHITECTURE" not in stripped_keys
+    assert "PROCESSOR_ARCHITEW6432" not in stripped_keys
+
+    # If the stripped-env MCP call fails, run_canary must fail closed.
+    calls = {"n": 0}
+
+    def failing_stripped_run(cmd, *, cwd, env, input=None, **kwargs):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return FakeProc(0, json.dumps({
+                "scope": "selected-files",
+                "valid": True,
+                "files_checked": 1,
+                "errors": [],
+                "warnings": [],
+            }))
+        if calls["n"] == 2:
+            return FakeProc(0, make_mcp_stdout(mod, server_version="0.3.3"))
+        return FakeProc(1, "", "Policy file could not be read safely: This platform is unsupported for confined reads.")
+
+    monkeypatch.setattr(mod.subprocess, "run", failing_stripped_run)
+    with pytest.raises(mod.CanaryError, match="exit code 1"):
+        mod.run_canary()

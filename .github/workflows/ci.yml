@@ -72,9 +72,11 @@ jobs:
         run: |
           from datetime import datetime
           import json
+          import os
           from pathlib import Path
           import shutil
           import subprocess
+          import sys
           import tempfile
 
           uvx = shutil.which("uvx")
@@ -221,7 +223,7 @@ jobs:
                   assert forbidden not in combined
               replies = [json.loads(line) for line in mcp_proc.stdout.splitlines()]
               assert [r["id"] for r in replies] == [1, 2, 3, 4, 5, 6]
-              assert replies[0]["result"]["serverInfo"]["version"] == "0.3.2"
+              assert replies[0]["result"]["serverInfo"]["version"] == "0.3.3"
               tool_names = {t["name"] for t in replies[1]["result"]["tools"]}
               assert "get_snapshot_status" in tool_names and len(tool_names) == 14
               assert [g["id"] for g in replies[2]["result"]["structuredContent"]["goals"]] == ["fictional-alpha"]
@@ -236,4 +238,44 @@ jobs:
               status_wire = json.dumps(status).lower()
               for leaked in ("fictional-alpha", "fictional-beta", "goals", ".md", "marker"):
                   assert leaked not in status_wire
-              print("PASS uvx cross-OS smoke")
+
+              # 7. Stripped-environment doctor & stdio MCP session (drops PROCESSOR_ARCHITECTURE on Windows).
+              stripped_env = {
+                  k: v for k, v in os.environ.items()
+                  if k.upper() not in {"PROCESSOR_ARCHITECTURE", "PROCESSOR_ARCHITEW6432"}
+              }
+              doc_stripped = subprocess.run(
+                  [uvx, "-q", "--from", ".", "specself", "doctor", str(corpus),
+                   "--policy-file", str(policy_path)],
+                  env=stripped_env, capture_output=True, text=True, check=True, timeout=120,
+              )
+              assert json.loads(doc_stripped.stdout)["valid"] is True
+              assert "fictional-beta" not in doc_stripped.stdout + doc_stripped.stderr
+
+              for label, cmd, run_env in [
+                  (
+                      "uvx-no-processor-arch",
+                      [uvx, "-q", "--from", ".", "specself", "mcp", str(corpus), "--policy-file", str(policy_path)],
+                      stripped_env,
+                  ),
+                  (
+                      "python-empty-env",
+                      [sys.executable, "-m", "server", "mcp", str(corpus), "--policy-file", str(policy_path)],
+                      {},
+                  ),
+              ]:
+                  stripped_mcp = subprocess.run(
+                      cmd, env=run_env, input=wire, capture_output=True, check=True, timeout=120,
+                  )
+                  assert not stripped_mcp.stderr, f"{label}: unexpected stderr: {stripped_mcp.stderr!r}"
+                  s_combined = stripped_mcp.stdout + stripped_mcp.stderr
+                  for forbidden in (b"fictional-beta", b"FICTIONAL_BETA_UNSELECTED_MARKER", b"Fictional Beta"):
+                      assert forbidden not in s_combined, f"{label}: beta leaked"
+                  s_replies = [json.loads(line) for line in stripped_mcp.stdout.splitlines()]
+                  assert [r["id"] for r in s_replies] == [1, 2, 3, 4, 5, 6]
+                  assert s_replies[0]["result"]["serverInfo"]["version"] == "0.3.3"
+                  assert [g["id"] for g in s_replies[2]["result"]["structuredContent"]["goals"]] == ["fictional-alpha"]
+                  assert "FICTIONAL_ALPHA_SELECTED_MARKER" in s_replies[3]["result"]["structuredContent"]["markdown"]
+                  assert s_replies[4]["result"]["structuredContent"] == {"available": False}
+                  assert s_replies[5]["result"]["structuredContent"]["snapshot_file_count"] == 1
+              print("PASS uvx cross-OS smoke (including stripped-env MCP)")
