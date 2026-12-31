@@ -12,6 +12,7 @@
 [![mcptry](https://img.shields.io/badge/mcptry-specself--local-blue)](https://mcptry.com/servers/ai.specself/specself-local)
 
 [![SpecSelf Local MCP server](https://mcprush.com/badge/specself-local-mcp/card.svg)](https://toolindex.org/tools/specself-local)
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-caskeycoding-specself-local-cbd6353c/badge.svg)](https://www.tensorblock.co/mcp/servers/github-caskeycoding-specself-local-cbd6353c)
 
 `specself-local` is a local CLI and read-only MCP server for explicitly selected
 [SpecSelf](https://specself.ai) Markdown files, built to pair directly with the
