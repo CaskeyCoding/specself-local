@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tarfile
 import tomllib
+from urllib.parse import urlparse
 import zipfile
 
 import server
@@ -118,9 +119,46 @@ def test_readme_contains_exact_mcp_name_ownership_marker():
     assert "https://registry.modelcontextprotocol.io/v0.1/servers/ai.specself%2Fspecself-local/versions/latest" in top_30
     assert "versions/0.3.1" not in readme
     assert "[![SpecSelf Local MCP server](https://mcprush.com/badge/specself-local-mcp/card.svg)](https://toolindex.org/tools/specself-local)" in top_30
-    for host in ("github.com", "img.shields.io", "toolindex.org", "mcprush.com"):
-        assert f"`{host}`" in readme
-    assert "Camo" in readme and "PyPI" in readme
+
+    # Extract the GitHub/Camo + PyPI badge image proxy disclosure blockquote.
+    blocks: list[str] = []
+    current: list[str] = []
+    for line in readme.splitlines():
+        if line.startswith(">"):
+            current.append(line)
+        elif current:
+            blocks.append("\n".join(current))
+            current = []
+    if current:
+        blocks.append("\n".join(current))
+    disclosure_blocks = [b for b in blocks if "Camo" in b and "PyPI" in b]
+    assert len(disclosure_blocks) == 1, "README.md must contain a GitHub/Camo and PyPI image proxy disclosure blockquote"
+    disclosure = disclosure_blocks[0]
+
+    expected_hosts = {
+        "github.com",
+        "img.shields.io",
+        "toolindex.org",
+        "mcprush.com",
+        "mcp-index.tensorblock.co",
+    }
+    md_image_urls = re.findall(r"!\[[^\]]*\]\((https?://[^)\s]+)\)", readme)
+    html_image_urls = re.findall(
+        r"""<img\b[^>]*\bsrc=["'](https?://[^"'\s]+)["']""",
+        readme,
+        re.IGNORECASE,
+    )
+    extracted_hosts = {
+        (urlparse(url).hostname or "").lower()
+        for url in (*md_image_urls, *html_image_urls)
+    }
+    assert extracted_hosts and "" not in extracted_hosts
+    assert extracted_hosts == expected_hosts
+    undisclosed = sorted(host for host in extracted_hosts if f"`{host}`" not in disclosure)
+    assert not undisclosed, f"README.md image proxy disclosure omits external image hosts: {undisclosed}"
+    for host in sorted(expected_hosts):
+        assert f"`{host}`" in disclosure
+    assert "Camo" in disclosure and "PyPI" in disclosure
 
 
 def test_pyproject_project_urls_and_readme_directory_links():

@@ -33,8 +33,8 @@ organizes, connects, surfaces, and challenges*.
 > server runtime; viewing this rendered README on GitHub (directly or via
 > GitHub's Camo image proxy) or PyPI (directly or via a PyPI platform image
 > proxy) causes your browser or the platform image proxy to fetch the badge SVGs
-> above from four external hosts: `github.com`, `img.shields.io`,
-> `toolindex.org`, and `mcprush.com`.
+> above from five external hosts: `github.com`, `img.shields.io`,
+> `toolindex.org`, `mcprush.com`, and `mcp-index.tensorblock.co`.
 
 ## Quick start
 
