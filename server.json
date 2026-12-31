@@ -3,7 +3,7 @@
   "name": "ai.specself/specself-local",
   "title": "SpecSelf Local",
   "description": "Read-only local stdio MCP server for explicitly selected SpecSelf Markdown files.",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "websiteUrl": "https://specself.ai/",
   "repository": {
     "url": "https://github.com/CaskeyCoding/specself-local",
@@ -24,7 +24,7 @@
       "registryType": "pypi",
       "registryBaseUrl": "https://pypi.org",
       "identifier": "specself-local",
-      "version": "0.3.2",
+      "version": "0.3.3",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"

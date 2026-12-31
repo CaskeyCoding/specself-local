@@ -741,13 +741,110 @@ def test_unsupported_platform_fails_closed(corpus):
             confined.read_selected(corpus, ["vision.md"])
 
 
-@pytest.mark.parametrize("arch", ["AMD64", "x86_64", "ARM64", "aarch64"])
-def test_windows_arm64_and_x64_platform_detection(monkeypatch, arch):
+def test_system_info_struct_layout():
+    import ctypes
+
+    assert confined._SystemInfo.wProcessorArchitecture.offset == 0
+    assert confined._SystemInfo.wProcessorArchitecture.size == 2
+    if ctypes.sizeof(ctypes.c_void_p) == 8:
+        assert ctypes.sizeof(confined._SystemInfo) == 48
+
+
+def _fake_kernel32(arch_code):
+    class _FakeFn:
+        argtypes = None
+        restype = None
+
+        def __call__(self, ptr):
+            ptr._obj.wProcessorArchitecture = arch_code
+
+    class _FakeKernel32:
+        GetNativeSystemInfo = _FakeFn()
+
+    return _FakeKernel32()
+
+
+@pytest.mark.parametrize("arch_code,expected_arch", [(9, "amd64"), (12, "arm64")])
+@pytest.mark.parametrize("env_value", [None, "", "x86", "bogus"])
+def test_windows_arm64_and_x64_platform_detection_ignores_env(
+    monkeypatch, arch_code, expected_arch, env_value
+):
     monkeypatch.setattr(confined.os, "name", "nt")
     monkeypatch.setattr(confined.sys, "platform", "win32")
-    monkeypatch.setattr(confined.platform, "machine", lambda: arch)
     monkeypatch.setattr(confined.ctypes, "sizeof", lambda _: 8)
+    monkeypatch.setattr(
+        confined.ctypes, "WinDLL", lambda name, **kwargs: _fake_kernel32(arch_code), raising=False
+    )
+    if env_value is None:
+        monkeypatch.delenv("PROCESSOR_ARCHITECTURE", raising=False)
+        monkeypatch.delenv("PROCESSOR_ARCHITEW6432", raising=False)
+    else:
+        monkeypatch.setenv("PROCESSOR_ARCHITECTURE", env_value)
+        monkeypatch.setenv("PROCESSOR_ARCHITEW6432", env_value)
+    assert confined._windows_native_arch() == expected_arch
     assert confined._platform() == "windows"
+
+
+@pytest.mark.parametrize("arch_code", [0, 5, 6, 0xFFFF])
+def test_windows_unsupported_arch_fails_closed_even_if_env_spoofed(monkeypatch, arch_code):
+    monkeypatch.setattr(confined.os, "name", "nt")
+    monkeypatch.setattr(confined.sys, "platform", "win32")
+    monkeypatch.setattr(confined.ctypes, "sizeof", lambda _: 8)
+    monkeypatch.setattr(
+        confined.ctypes, "WinDLL", lambda name, **kwargs: _fake_kernel32(arch_code), raising=False
+    )
+    monkeypatch.setenv("PROCESSOR_ARCHITECTURE", "AMD64")
+    monkeypatch.setenv("PROCESSOR_ARCHITEW6432", "AMD64")
+    assert confined._windows_native_arch() is None
+    assert confined._platform() == "unsupported"
+
+
+def test_windows_32bit_wow64_mismatch_fails_closed(monkeypatch):
+    monkeypatch.setattr(confined.os, "name", "nt")
+    monkeypatch.setattr(confined.sys, "platform", "win32")
+    monkeypatch.setattr(confined.ctypes, "sizeof", lambda _: 4)
+    monkeypatch.setattr(
+        confined.ctypes, "WinDLL", lambda name, **kwargs: _fake_kernel32(9), raising=False
+    )
+    monkeypatch.setenv("PROCESSOR_ARCHITECTURE", "AMD64")
+    assert confined._platform() == "unsupported"
+
+
+def test_windows_native_arch_kernel_error_fails_closed(monkeypatch):
+    def boom(*args, **kwargs):
+        raise OSError("synthetic kernel32 failure")
+
+    monkeypatch.setattr(confined.os, "name", "nt")
+    monkeypatch.setattr(confined.sys, "platform", "win32")
+    monkeypatch.setattr(confined.ctypes, "sizeof", lambda _: 8)
+    monkeypatch.setattr(confined.ctypes, "WinDLL", boom, raising=False)
+    assert confined._windows_native_arch() is None
+    assert confined._platform() == "unsupported"
+
+
+@pytest.mark.skipif(os.name != "nt", reason="real Windows kernel GetNativeSystemInfo")
+@pytest.mark.parametrize("env_value", [None, "x86", "bogus"])
+def test_real_windows_confined_reads_ignore_processor_architecture_env(corpus, tmp_path, monkeypatch, env_value):
+    if env_value is None:
+        monkeypatch.delenv("PROCESSOR_ARCHITECTURE", raising=False)
+        monkeypatch.delenv("PROCESSOR_ARCHITEW6432", raising=False)
+    else:
+        monkeypatch.setenv("PROCESSOR_ARCHITECTURE", env_value)
+        monkeypatch.setenv("PROCESSOR_ARCHITEW6432", env_value)
+    assert confined._windows_native_arch() in {"amd64", "arm64"}
+    assert confined._platform() == "windows"
+    assert confined.read_selected(corpus, ["vision.md"]) == {"vision.md": b"synthetic vision\n"}
+    policy = tmp_path / "policy.json"
+    policy.write_bytes(b'{"version": 1, "allow": ["vision.md"]}')
+    assert confined.read_confined_file(policy) == b'{"version": 1, "allow": ["vision.md"]}'
+
+
+@pytest.mark.skipif(os.name != "posix", reason="real POSIX stripped environment")
+def test_real_posix_confined_reads_under_empty_env(corpus, monkeypatch):
+    for key in list(os.environ):
+        monkeypatch.delenv(key, raising=False)
+    assert confined._platform() == "posix"
+    assert confined.read_selected(corpus, ["vision.md"]) == {"vision.md": b"synthetic vision\n"}
 
 
 def test_read_confined_file_mixed_case_and_hardlink_rejected(tmp_path):

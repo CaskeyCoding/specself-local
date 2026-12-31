@@ -24,7 +24,7 @@ import zipfile
 import zlib
 
 NAME = "specself_local"
-VERSION = "0.3.2"
+VERSION = "0.3.3"
 PREFIX = f"{NAME}-{VERSION}"
 DIST_INFO = f"{PREFIX}.dist-info"
 SOURCE_COMMIT = "5b22bd90801c4964657d7453def715d19aa7fb7c"
@@ -347,9 +347,9 @@ def clean_env():
     return env
 
 
-def run(command, cwd, *, stdin=None, timeout=120, label="candidate subprocess"):
+def run(command, cwd, *, stdin=None, timeout=120, label="candidate subprocess", env=None):
     try:
-        process = subprocess.run(command, cwd=cwd, env=clean_env(), input=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout)
+        process = subprocess.run(command, cwd=cwd, env=clean_env() if env is None else env, input=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout)
     except (OSError, subprocess.TimeoutExpired):
         raise ReleaseError(label + " unavailable or timed out") from None
     require(process.returncode == 0, f"{label} failed (exit {process.returncode}; output withheld to avoid private paths)")
@@ -512,6 +512,24 @@ def smoke(wheel, work):
         )
     except (ValueError, KeyError, TypeError, AttributeError):
         raise ReleaseError("invalid MCP response") from None
+    stripped_env = {
+        k: v for k, v in clean_env().items()
+        if k.upper() not in {"PROCESSOR_ARCHITECTURE", "PROCESSOR_ARCHITEW6432"}
+    }
+    stripped_doctor = run([str(command), "doctor", *options], work, label="installed stripped-env doctor", env=stripped_env)
+    try:
+        stripped_report = json.loads(stripped_doctor)
+        require(stripped_report.get("valid") is True and stripped_report.get("files_checked") == 3, "stripped-env doctor mismatch")
+    except ValueError:
+        raise ReleaseError("invalid stripped-env doctor response") from None
+    stripped_output = run([str(command), "mcp", *options], work, stdin=("\n".join(json.dumps(r) for r in requests) + "\n").encode(), timeout=30, label="installed stripped-env MCP session", env=stripped_env)
+    require(b"SYNTHETIC_UNSELECTED_PRINCIPLE" not in stripped_output and b"unselected-rule" not in stripped_output, "stripped-env MCP exposed unselected fixture")
+    try:
+        stripped_replies = [json.loads(line) for line in stripped_output.splitlines()]
+        require([r.get("id") for r in stripped_replies] == list(range(1, 10)), "stripped-env MCP lifecycle mismatch")
+        require(stripped_replies[0]["result"]["serverInfo"]["version"] == VERSION, "stripped-env MCP version mismatch")
+    except (ValueError, KeyError, TypeError, AttributeError):
+        raise ReleaseError("invalid stripped-env MCP response") from None
     after = {p.relative_to(corpus).as_posix(): p.read_bytes() for p in corpus.rglob("*") if p.is_file()}
     require(before == after, "read-only smoke mutated corpus")
 

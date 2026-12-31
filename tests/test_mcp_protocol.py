@@ -1,6 +1,7 @@
 """Wire-level and subprocess MCP regressions with synthetic data only."""
 import io
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -396,7 +397,7 @@ def test_two_file_selected_read_exposes_only_selected_file(tmp_path):
     assert result.returncode == 0 and not result.stderr
     responses = [json.loads(line) for line in result.stdout.splitlines()]
     assert [response["id"] for response in responses] == [1, 2, 3, 4, 5, 6]
-    assert responses[0]["result"]["serverInfo"] == {"name": "specself-local", "version": "0.3.2"}
+    assert responses[0]["result"]["serverInfo"] == {"name": "specself-local", "version": "0.3.3"}
     listed = responses[1]["result"]["structuredContent"]["principles"]
     assert [item["id"] for item in listed] == ["fictional-alpha"]
     selected = responses[2]["result"]["structuredContent"]
@@ -442,3 +443,111 @@ def test_snapshot_status_zero_exposure_and_iso8601(tmp_path):
     parsed = datetime.fromisoformat(status["snapshot_loaded_at"])
     assert parsed.tzinfo is not None
     assert status["restart_hint"] == "Snapshot loaded at server start; restart the MCP server to pick up edited notes."
+
+
+@pytest.mark.parametrize("env_mode", ["no_processor_arch", "minimal"])
+def test_subprocess_doctor_and_mcp_succeed_under_stripped_env(tmp_path, env_mode):
+    """Codex CLI on Windows strips PROCESSOR_ARCHITECTURE; stripped envs must succeed."""
+    from datetime import datetime
+
+    def goal_doc(title: str, marker: str) -> str:
+        return (
+            "---\n"
+            f"title: {title}\n"
+            "status: active\n"
+            "horizon: 6-12mo\n"
+            "serves: []\n"
+            "created: 2026-10-10\n"
+            "target_date: 2027-12-31\n"
+            "last_reviewed: 2026-10-10\n"
+            "ended_on:\n"
+            "---\n"
+            f"# {title}\n"
+            f"{marker}\n"
+            "## Success criteria (falsifiable)\n"
+            "- [ ] Synthetic stripped-env verification criterion\n"
+        )
+
+    corpus = tmp_path.resolve() / "corpus"
+    goals = corpus / "goals"
+    goals.mkdir(parents=True)
+    (goals / "garden.md").write_text(
+        goal_doc("Garden Goal", "SYNTHETIC_GARDEN_SELECTED_MARKER"),
+        encoding="utf-8",
+    )
+    (goals / "radio.md").write_text(
+        goal_doc("Radio Goal", "SYNTHETIC_RADIO_UNSELECTED_MARKER"),
+        encoding="utf-8",
+    )
+    policy_path = corpus / "specself-policy.json"
+    policy_path.write_text(
+        json.dumps({"version": 1, "layout": "flat", "allow": ["goals/garden.md"]}),
+        encoding="utf-8",
+    )
+
+    if env_mode == "no_processor_arch":
+        child_env = {
+            k: v for k, v in os.environ.items()
+            if k.upper() not in {"PROCESSOR_ARCHITECTURE", "PROCESSOR_ARCHITEW6432"}
+        }
+    else:
+        child_env = {}
+
+    doctor = subprocess.run(
+        [sys.executable, "-m", "server", "doctor", str(corpus), "--policy-file", str(policy_path)],
+        cwd=REPO,
+        env=child_env,
+        capture_output=True,
+        timeout=20,
+    )
+    assert doctor.returncode == 0, doctor.stderr
+    assert not doctor.stderr
+    report = json.loads(doctor.stdout)
+    assert report["scope"] == "selected-files"
+    assert report["valid"] is True
+    assert report["files_checked"] == 1
+    assert report["snapshot_file_count"] == 1
+    assert b"radio" not in (doctor.stdout + doctor.stderr).lower()
+    assert b"synthetic_radio_unselected_marker" not in (doctor.stdout + doctor.stderr).lower()
+
+    payload = wire(
+        INIT,
+        READY,
+        request("tools/list", {}, 2),
+        request("tools/call", {"name": "get_goals", "arguments": {}}, 3),
+        request("tools/call", {"name": "get_goal", "arguments": {"id": "garden"}}, 4),
+        request("tools/call", {"name": "get_goal", "arguments": {"id": "radio"}}, 5),
+        request("tools/call", {"name": "get_snapshot_status", "arguments": {}}, 6),
+    )
+    mcp_proc = subprocess.run(
+        [sys.executable, "-m", "server", "mcp", str(corpus), "--policy-file", str(policy_path)],
+        cwd=REPO,
+        env=child_env,
+        input=payload,
+        capture_output=True,
+        timeout=20,
+    )
+    assert mcp_proc.returncode == 0, mcp_proc.stderr
+    assert not mcp_proc.stderr
+    combined = (mcp_proc.stdout + mcp_proc.stderr).lower()
+    assert b"radio" not in combined
+    assert b"synthetic_radio_unselected_marker" not in combined
+
+    responses = [json.loads(line) for line in mcp_proc.stdout.splitlines()]
+    assert [r["id"] for r in responses] == [1, 2, 3, 4, 5, 6]
+    assert responses[0]["result"]["serverInfo"] == {"name": "specself-local", "version": "0.3.3"}
+    tool_names = {t["name"] for t in responses[1]["result"]["tools"]}
+    assert "get_snapshot_status" in tool_names and len(tool_names) == 14
+    assert [g["id"] for g in responses[2]["result"]["structuredContent"]["goals"]] == ["garden"]
+    garden = responses[3]["result"]["structuredContent"]
+    assert garden["id"] == "garden"
+    assert "SYNTHETIC_GARDEN_SELECTED_MARKER" in garden["markdown"]
+    assert responses[4]["result"]["structuredContent"] == {"available": False}
+    status = responses[5]["result"]["structuredContent"]
+    assert set(status.keys()) == {"snapshot_loaded_at", "snapshot_file_count", "restart_hint"}
+    assert status["snapshot_file_count"] == 1
+    assert datetime.fromisoformat(status["snapshot_loaded_at"]).tzinfo is not None
+    assert "restart" in status["restart_hint"].lower()
+    status_wire = json.dumps(status).lower()
+    for leaked in ("garden", "radio", "goals", ".md", "marker"):
+        assert leaked not in status_wire

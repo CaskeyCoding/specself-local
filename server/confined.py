@@ -27,7 +27,6 @@ import hashlib
 import ntpath
 import os
 from pathlib import Path
-import platform
 import re
 import stat
 import sys
@@ -93,11 +92,67 @@ def _reject(reason: str = "generic"):
     raise ConfinedError(reason) from None
 
 
+# Win32 SYSTEM_INFO.wProcessorArchitecture values supported by _Windows (Win64 ABI).
+_WINDOWS_NATIVE_ARCHS = {
+    9: "amd64",   # PROCESSOR_ARCHITECTURE_AMD64
+    12: "arm64",  # PROCESSOR_ARCHITECTURE_ARM64
+}
+
+
+class _SystemInfoStruct(ctypes.Structure):
+    _fields_ = [
+        ("wProcessorArchitecture", ctypes.c_ushort),
+        ("wReserved", ctypes.c_ushort),
+    ]
+
+
+class _SystemInfoUnion(ctypes.Union):
+    _anonymous_ = ("_struct",)
+    _fields_ = [
+        ("dwOemId", ctypes.c_uint32),
+        ("_struct", _SystemInfoStruct),
+    ]
+
+
+class _SystemInfo(ctypes.Structure):
+    """Win32 SYSTEM_INFO structure for kernel32!GetNativeSystemInfo."""
+
+    _anonymous_ = ("_u",)
+    _fields_ = [
+        ("_u", _SystemInfoUnion),
+        ("dwPageSize", ctypes.c_uint32),
+        ("lpMinimumApplicationAddress", ctypes.c_void_p),
+        ("lpMaximumApplicationAddress", ctypes.c_void_p),
+        ("dwActiveProcessorMask", ctypes.c_size_t),
+        ("dwNumberOfProcessors", ctypes.c_uint32),
+        ("dwProcessorType", ctypes.c_uint32),
+        ("dwAllocationGranularity", ctypes.c_uint32),
+        ("wProcessorLevel", ctypes.c_ushort),
+        ("wProcessorRevision", ctypes.c_ushort),
+    ]
+
+
+def _windows_native_arch() -> str | None:
+    """Query native Windows CPU architecture via kernel32!GetNativeSystemInfo.
+
+    Never consults PROCESSOR_ARCHITECTURE or other environment variables, so
+    stripped or spoofed MCP client environments cannot break or bypass checks.
+    """
+    try:
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        get_native_system_info = kernel32.GetNativeSystemInfo
+        get_native_system_info.argtypes = [ctypes.POINTER(_SystemInfo)]
+        get_native_system_info.restype = None
+        info = _SystemInfo()
+        get_native_system_info(ctypes.byref(info))
+    except (AttributeError, OSError, TypeError, ValueError):
+        return None
+    return _WINDOWS_NATIVE_ARCHS.get(info.wProcessorArchitecture)
+
+
 def _platform():
     if os.name == "nt" and sys.platform == "win32":
-        if ctypes.sizeof(ctypes.c_void_p) == 8 and platform.machine().lower() in {
-            "amd64", "x86_64", "arm64", "aarch64"
-        }:
+        if ctypes.sizeof(ctypes.c_void_p) == 8 and _windows_native_arch() in {"amd64", "arm64"}:
             return "windows"
     elif os.name == "posix":
         return "posix"
