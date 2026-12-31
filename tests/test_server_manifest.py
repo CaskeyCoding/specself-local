@@ -114,7 +114,7 @@ def test_readme_contains_exact_mcp_name_ownership_marker():
     pattern = re.compile(r"mcp-name:\s*ai\.specself/specself-local(?=$|\s|<|-->)", re.MULTILINE)
     assert pattern.search(readme), f"README.md must contain exact '{EXPECTED_MARKER}' with a valid boundary"
     top_30 = "\n".join(readme.splitlines()[:30])
-    assert len(re.findall(r"\[!\[[^\]]+\]\([^)]+\)\]\([^)]+\)", top_30)) == 9
+    assert len(re.findall(r"\[!\[[^\]]+\]\([^)]+\)\]\([^)]+\)", top_30)) == 10
     assert "https://registry.modelcontextprotocol.io/v0.1/servers/ai.specself%2Fspecself-local/versions/latest" in top_30
     assert "versions/0.3.1" not in readme
     assert "[![SpecSelf Local MCP server](https://mcprush.com/badge/specself-local-mcp/card.svg)](https://toolindex.org/tools/specself-local)" in top_30
